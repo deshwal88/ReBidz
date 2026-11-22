@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="label">{{ config.STORE_NAME }} / Owner intelligence · last 180 days</p>
+<h1>Pricing, with evidence.</h1>
+<div class="kpis">
+  <div class="kpi"><div class="label">Sell-through</div><div class="v">{{ kpi.sell_through }}%</div></div>
+  <div class="kpi"><div class="label">Final ÷ opening</div><div class="v">{{ kpi.median_ratio }}×</div></div>
+  <div class="kpi"><div class="label">No-show rate</div><div class="v">{{ pk.no_show_rate }}%</div></div>
+  <div class="kpi"><div class="label">Revenue · 30 days</div><div class="v">{{ pk.revenue_30d|money }}</div></div>
+  <div class="kpi"><div class="label">Live auctions</div><div class="v">{{ kpi.live }}</div></div>
+</div>
+
+<h2>Underpriced categories <span class="label">final price ≥ 3× opening</span></h2>
+<table>
+  <tr><th>Category</th><th class="num">Final ÷ opening</th><th class="num">Sold</th><th>Suggestion</th></tr>
+  {% for r in underpriced %}
+  <tr><td>{{ r.name }}</td><td class="num">{{ r.ratio }}×</td><td class="num">{{ r.sold }}</td><td>Raise opening prices</td></tr>
+  {% else %}<tr><td colspan="4">None in this period.</td></tr>{% endfor %}
+</table>
+
+<h2>Opening prices by category</h2>
+<table>
+  <tr><th>Category</th><th class="num">Median opening</th><th class="num">Median final</th><th class="num">No bids</th><th class="num">Auctions</th></tr>
+  {% for r in pricing %}
+  <tr><td>{{ r.name }}</td><td class="num">{{ r.median_opening|int|money }}</td>
+      <td class="num">{{ r.median_final|int|money if r.median_final else '—' }}</td>
+      <td class="num">{{ r.pct_no_bids }}%</td><td class="num">{{ r.auctions }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Best closing times <span class="label">final-hour bids, last 90 days</span></h2>
+<div class="heat">
+  <div></div>{% for h in range(24) %}<div class="h">{{ h }}</div>{% endfor %}
+  {% for day in grid %}
+    <div class="d">{{ ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][loop.index0] }}</div>
+    {% for n in day %}<div title="{{ n }} bids" style="background: rgba(17,17,17,{{ '%.2f'|format(n / top) }})"></div>{% endfor %}
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div style="max-width:420px">
+  <p class="label">{{ config.STORE_NAME }} / Sign in</p>
+  <h1>Welcome back.</h1>
+  <form method="post" style="display:grid;gap:14px;margin-top:20px">
+    <label class="field"><span class="label">Email</span><input name="email" type="email" required autofocus></label>
+    <label class="field"><span class="label">Password</span><input name="password" type="password" required></label>
+    <button class="btn">Sign in</button>
+  </form>
+  <p class="sub" style="margin-top:24px">Demo accounts: bidder@demo.edu · staff@demo.edu · owner@demo.edu</p>
+</div>
+{% endblock %}

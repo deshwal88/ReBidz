@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ config.STORE_NAME }}{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="{{ url_for('bidder.browse') }}">{{ config.STORE_NAME }}</a>
+    <nav>
+      <a href="{{ url_for('bidder.browse') }}" class="{{ 'on' if request.endpoint == 'bidder.browse' }}">Browse</a>
+      {% if current_user.is_authenticated and current_user.role == 'bidder' %}
+        <a href="{{ url_for('bidder.my_bids') }}" class="{{ 'on' if request.endpoint == 'bidder.my_bids' }}">My bids</a>
+        <a href="{{ url_for('bidder.wins') }}" class="{{ 'on' if request.endpoint == 'bidder.wins' }}">Wins &amp; pickups</a>
+        <a href="{{ url_for('bidder.wallet') }}" class="{{ 'on' if request.endpoint == 'bidder.wallet' }}">Wallet</a>
+      {% endif %}
+      {% if current_user.is_authenticated and current_user.role in ('staff', 'owner') %}
+        <a href="{{ url_for('staff.pickups') }}" class="{{ 'on' if request.endpoint == 'staff.pickups' }}">Pickup queue</a>
+        <a href="{{ url_for('staff.new_listing') }}" class="{{ 'on' if request.endpoint == 'staff.new_listing' }}">New listing</a>
+      {% endif %}
+      {% if current_user.is_authenticated and current_user.role == 'owner' %}
+        <a href="{{ url_for('owner.dashboard') }}" class="{{ 'on' if request.endpoint == 'owner.dashboard' }}">Dashboard</a>
+      {% endif %}
+    </nav>
+    {% if current_user.is_authenticated %}
+      <span class="chip">{{ current_user.full_name }} · {{ current_user.role }}</span>
+      <a class="btn ghost" href="{{ url_for('auth.logout') }}">Sign out</a>
+    {% else %}
+      <a class="btn ghost" href="{{ url_for('auth.login') }}">Sign in</a>
+    {% endif %}
+  </div>
+</header>
+<main class="wrap">
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="flash {{ cat }}">{{ msg }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

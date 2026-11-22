@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="label">Error {{ code }}</p>
+<h1>{{ "You don't have access to this page." if code == 403 else "Page not found." }}</h1>
+<p class="sub">{{ "Sign in with an account that has the right role." if code == 403 else "It may have been removed." }}</p>
+<a class="btn ghost" href="{{ url_for('bidder.browse') }}">Back to auctions</a>
+{% endblock %}

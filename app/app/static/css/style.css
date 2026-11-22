@@ -1,0 +1,69 @@
+/* ReBidz: minimal black and white, matching the mockups. One accent (red) for urgent states only. */
+:root { --ink: #111; --mute: #6b6b6b; --rule: #d4d4d4; --bg: #fff; --soft: #f4f4f2; --accent: #c0392b; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Inter", Helvetica, Arial, sans-serif; }
+a { color: inherit; }
+.mono, .label, th, .price, .timer { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+.label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
+header.top { border-bottom: 1px solid var(--ink); }
+header.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+header.top .brand { font-weight: 500; font-size: 17px; text-decoration: none; margin-right: 8px; }
+header.top nav { display: flex; gap: 20px; flex: 1; }
+header.top nav a { text-decoration: none; font-size: 14px; }
+header.top nav a.on { text-decoration: underline; text-underline-offset: 6px; }
+.chip { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--mute); }
+
+main { padding: 32px 0 64px; }
+h1 { font-weight: 300; font-size: 44px; letter-spacing: -.02em; margin: 6px 0 8px; line-height: 1.1; }
+h2 { font-weight: 500; font-size: 20px; margin: 32px 0 12px; }
+.sub { color: var(--mute); margin: 0 0 24px; }
+
+.btn { display: inline-block; border: 1px solid var(--ink); background: var(--ink); color: #fff; padding: 9px 16px;
+       font: 500 14px Inter, sans-serif; cursor: pointer; text-decoration: none; }
+.btn.ghost { background: #fff; color: var(--ink); }
+input, select, textarea { font: inherit; border: 1px solid var(--ink); padding: 8px 10px; background: #fff; width: 100%; }
+form.inline { display: inline; }
+.filters { display: grid; grid-template-columns: 2fr 1fr auto; gap: 12px; align-items: end; margin-bottom: 24px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+
+.flash { border: 1px solid var(--ink); padding: 10px 14px; margin-bottom: 20px; }
+.flash.error { border-color: var(--accent); color: var(--accent); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 24px; }
+.card { border: 1px solid var(--rule); text-decoration: none; display: block; }
+.card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: var(--soft); }
+.card .body { padding: 12px 14px; }
+.card .title { margin: 4px 0; font-weight: 500; }
+.card .row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; }
+.price { font-size: 18px; }
+.timer.soon, .urgent { color: var(--accent); }
+
+.split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; }
+.split img { width: 100%; border: 1px solid var(--rule); background: var(--soft); }
+.panel { border: 1px solid var(--ink); }
+.panel .head { background: var(--ink); color: #fff; padding: 10px 16px; }
+.panel .head .label { color: #ccc; }
+.panel .inner { padding: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 24px; margin: 8px 0 8px; }
+.kpi { border-top: 1px solid var(--ink); padding-top: 10px; }
+.kpi .v { font-family: "IBM Plex Mono", monospace; font-size: 28px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--mute);
+     text-align: left; border-bottom: 1px solid var(--ink); padding: 0 10px 6px 0; }
+td { border-bottom: 1px solid var(--rule); padding: 8px 10px 8px 0; vertical-align: top; }
+td.num, th.num { text-align: right; font-family: "IBM Plex Mono", monospace; }
+.pager { display: flex; gap: 12px; margin-top: 24px; align-items: center; }
+
+.heat { display: grid; grid-template-columns: 40px repeat(24, 1fr); gap: 2px; font-family: "IBM Plex Mono", monospace; font-size: 10px; }
+.heat div { height: 18px; }
+.heat .h { color: var(--mute); text-align: center; height: auto; }
+.heat .d { color: var(--mute); height: auto; line-height: 18px; }
+
+@media (max-width: 760px) {
+  .split, .filters { grid-template-columns: 1fr; }
+  header.top .wrap { flex-wrap: wrap; height: auto; padding: 10px 24px; gap: 10px; }
+  h1 { font-size: 32px; }
+}
