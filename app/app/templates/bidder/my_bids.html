@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="label">{{ config.STORE_NAME }} / My bids</p>
+<h1>Your bids.</h1>
+<table>
+  <tr><th>Item</th><th>Status</th><th class="num">My highest</th><th class="num">Current high</th><th class="num">Ends</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td><a href="{{ url_for('bidder.auction', auction_id=r.auction_id) }}">{{ r.title }}</a></td>
+    <td>{% if r.status == 'open' %}{{ 'Leading' if r.leading else 'Outbid' }}{% elif r.leading %}Won{% else %}Lost{% endif %}</td>
+    <td class="num">{{ r.my_max|money }}</td><td class="num">{{ r.current_high_cents|money }}</td>
+    <td class="num">{{ r.end_at|local }}</td>
+  </tr>
+  {% else %}<tr><td colspan="5">No bids yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}

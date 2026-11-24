@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="label">{{ config.STORE_NAME }} / Live auctions</p>
+<h1>Find something worth keeping.</h1>
+<p class="sub">Showing {{ auctions|length }} of {{ "{:,}".format(total) }} live auctions · local pickup in New Brunswick, NJ</p>
+
+<form class="filters" method="get">
+  <label class="field"><span class="label">Search title or brand</span><input name="q" value="{{ q }}" placeholder="Try “Levi's” or “Pyrex”"></label>
+  <label class="field"><span class="label">Category</span>
+    <select name="category"><option value="">All categories</option>
+      {% for c in categories %}<option value="{{ c.category_id }}" {{ 'selected' if c.category_id == cat }}>{{ c.name }}</option>{% endfor %}
+    </select></label>
+  <button class="btn">Search</button>
+</form>
+
+<div class="grid">
+  {% for a in auctions %}
+  <a class="card" href="{{ url_for('bidder.auction', auction_id=a.auction_id) }}">
+    <img src="{{ photo(a) }}" alt="{{ a.title }}">
+    <div class="body">
+      <div class="label">{{ a.brand or a.category }} · {{ a.item_condition.replace('_', ' ') }}</div>
+      <div class="title">{{ a.title }}</div>
+      <div class="label">{{ a.bid_count }} bids · {{ a.watchers }} watching{% if a.extension_count %} · extended{% endif %}</div>
+      <div class="row">
+        <div><div class="label">{{ 'Current' if a.current_high_cents else 'Opening' }}</div>
+             <div class="price">{{ (a.current_high_cents or a.opening_cents)|money }}</div></div>
+        <div class="timer {{ 'soon' if a.end_at|ending_soon }}">{{ a.end_at|timeleft }} left</div>
+      </div>
+    </div>
+  </a>
+  {% else %}
+  <p>No live auctions match.</p>
+  {% endfor %}
+</div>
+
+{% if pages > 1 %}
+<div class="pager mono">
+  {% if page > 1 %}<a href="{{ url_for('bidder.browse', q=q, category=cat, page=page-1) }}">← Prev</a>{% endif %}
+  <span>Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ url_for('bidder.browse', q=q, category=cat, page=page+1) }}">Next →</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="label">{{ config.STORE_NAME }} / Wallet</p>
+<h1>Your wallet.</h1>
+<div class="kpis">
+  <div class="kpi"><div class="label">Balance</div><div class="v">{{ w.balance_cents|money }}</div></div>
+  <div class="kpi"><div class="label">Held</div><div class="v">{{ w.held_cents|money }}</div></div>
+  <div class="kpi"><div class="label">Available</div><div class="v">{{ (w.balance_cents - w.held_cents)|money }}</div></div>
+</div>
+<h2>Top up <span class="label">(simulated, no real payment)</span></h2>
+{% for c in (1000, 2500, 5000, 10000) %}
+<form class="inline" method="post"><input type="hidden" name="amount" value="{{ c }}"><button class="btn ghost">+{{ c|money }}</button></form>
+{% endfor %}
+
+<h2>Holds</h2>
+<table>
+  <tr><th>Item</th><th>Why</th><th class="num">Held</th><th class="num">Until</th></tr>
+  {% for h in holds %}
+  <tr><td><a href="{{ url_for('bidder.auction', auction_id=h.auction_id) }}">{{ h.title }}</a></td><td>{{ h.reason }}</td>
+      <td class="num">{{ h.amount|money }}</td><td class="num">{{ h.until|local }}</td></tr>
+  {% else %}<tr><td colspan="4">Nothing held right now.</td></tr>{% endfor %}
+</table>
+
+<h2>History</h2>
+<table>
+  <tr><th>Date</th><th>Type</th><th>Item</th><th class="num">Amount</th></tr>
+  {% for e in ledger %}
+  <tr><td>{{ e.created_at|local }}</td><td>{{ e.entry_type.replace('_', ' ') }}</td><td>{{ e.title or '' }}</td>
+      <td class="num">{{ '+' if e.amount_cents > 0 }}{{ e.amount_cents|money }}</td></tr>
+  {% else %}<tr><td colspan="4">No activity yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}

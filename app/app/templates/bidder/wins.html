@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="label">{{ config.STORE_NAME }} / Wins &amp; pickups</p>
+<h1>Your wins.</h1>
+<p class="sub">Wins: {{ stats.win_count }} · Strikes: {{ stats.no_show_count }} of 3</p>
+
+{% for o in offers %}
+<div class="panel" style="margin-bottom:20px">
+  <div class="head label">Second-chance offer · expires {{ o.expires_at|local }}</div>
+  <div class="inner">
+    <p>The winner didn't pick up <strong>{{ o.title }}</strong>. It's yours for your last bid of {{ o.amount_cents|money }}.</p>
+    <form class="inline" method="post" action="{{ url_for('bidder.offer', offer_id=o.offer_id) }}"><button class="btn" name="answer" value="accept">Accept</button></form>
+    <form class="inline" method="post" action="{{ url_for('bidder.offer', offer_id=o.offer_id) }}"><button class="btn ghost" name="answer" value="decline">Decline</button></form>
+  </div>
+</div>
+{% endfor %}
+
+<table>
+  <tr><th>Pickup code</th><th>Item</th><th>Status</th><th class="num">Price</th><th class="num">Deposit paid</th><th class="num">Due</th></tr>
+  {% for r in rows %}
+  <tr><td class="mono">SRT-{{ r.pickup_id }}</td><td>{{ r.title }}</td><td>{{ r.status.replace('_', ' ') }}</td>
+      <td class="num">{{ r.final_cents|money }}</td><td class="num">{{ r.deposit_cents|money }}</td><td class="num">{{ r.due_at|local }}</td></tr>
+  {% else %}<tr><td colspan="6">No wins yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}

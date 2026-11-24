@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ a.title }} · {{ config.STORE_NAME }}{% endblock %}
+{% block content %}
+<p class="label"><a href="{{ url_for('bidder.browse') }}">Live auctions</a> / {{ a.category }}</p>
+<div class="split">
+  <div>
+    <img src="{{ photo(a) }}" alt="{{ a.title }}">
+    <h2>Description</h2>
+    <p>{{ a.description }}</p>
+    <p class="label">Pickup: in store, New Brunswick · within 3 days of winning</p>
+  </div>
+  <div>
+    <div class="label">{{ a.brand or '' }} {{ '·' if a.brand }} {{ a.item_condition.replace('_', ' ') }}</div>
+    <h1>{{ a.title }}</h1>
+    <div class="panel">
+      <div class="head label">Status: {{ a.status }}{% if a.extension_count %} · extended ×{{ a.extension_count }}{% endif %}</div>
+      <div class="inner">
+        <div class="kpis">
+          <div class="kpi"><div class="label">{{ 'Current bid' if a.current_high_cents else 'Opening price' }}</div>
+               <div class="v">{{ (a.current_high_cents or a.opening_cents)|money }}</div></div>
+          <div class="kpi"><div class="label">Time left</div>
+               <div class="v timer {{ 'soon' if a.end_at|ending_soon }}">{{ a.end_at|timeleft }}</div></div>
+        </div>
+        <p class="label">Ends {{ a.end_at|local }} · {{ a.bid_count }} bids · {{ a.watchers }} watching</p>
+
+        {% if a.status == 'open' %}
+          {% if current_user.is_authenticated and current_user.role == 'bidder' %}
+            {% if a.leader_id == current_user.id %}<p><strong>You're the highest bidder.</strong></p>
+            {% elif history and history|selectattr('mine')|list %}<p class="urgent"><strong>You've been outbid.</strong></p>{% endif %}
+            <form method="post" action="{{ url_for('bidder.bid', auction_id=a.auction_id) }}" style="display:flex;gap:10px">
+              <input name="amount" type="number" step="0.01" min="{{ '%.2f'|format(need / 100) }}" value="{{ '%.2f'|format(need / 100) }}" required>
+              <button class="btn">Place bid</button>
+            </form>
+            <p class="label" style="margin-top:8px">Minimum {{ need|money }}. About {{ hold|money }} is held from your wallet while you lead. Bids can't be retracted.</p>
+            <form method="post" action="{{ url_for('bidder.watch', auction_id=a.auction_id) }}">
+              <button class="btn ghost">{{ 'Watching ✓' if watching else 'Watch' }}</button>
+            </form>
+          {% elif not current_user.is_authenticated %}
+            <a class="btn" href="{{ url_for('auth.login', next=request.path) }}">Sign in to bid</a>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+
+    <h2>Bid history</h2>
+    <table>
+      <tr><th>Bidder</th><th class="num">Amount</th><th class="num">Time</th></tr>
+      {% for b in history %}
+      <tr><td>{{ 'You' if b.mine else 'Bidder ' ~ b.bidder_no }}</td><td class="num">{{ b.amount_cents|money }}</td>
+          <td class="num">{{ b.placed_at|local('%b %d %I:%M:%S %p') }}</td></tr>
+      {% else %}<tr><td colspan="3">No bids yet.</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}
