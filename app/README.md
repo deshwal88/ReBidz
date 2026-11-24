@@ -20,7 +20,7 @@ Generated users have no password, so they can't sign in.
 
 1. Import the repo in Vercel and set **Root Directory** to `app`.
 2. Environment variables: `DATABASE_URL` = the **pooled** Neon string (host contains `-pooler`), `SECRET_KEY` = a random string.
-3. Deploy. `vercel.json` sends every request to `api/index.py`.
+3. Leave **Build Command** blank; Vercel detects `main.py` as the Flask entry point and routes requests to the Flask app. Do not add a catch-all rewrite.
 
 ## Structure
 
@@ -36,7 +36,7 @@ app/
   routes/owner.py      /owner/   dashboard queries
   templates/           Jinja pages, black-and-white mockup style
   static/              style.css, placeholder.svg, items/ (showcase photos go here)
-api/index.py           Vercel entry point
+main.py                Vercel Flask entry point
 run.py                 local entry point
 ```
 
