@@ -26,7 +26,7 @@ def pickups():
 
 
 @bp.route("/pickups/<int:pickup_id>/<action>", methods=["POST"])
-@role_required("staff", "owner")
+@role_required("staff")
 def pickup_action(pickup_id, action):
     try:
         if action == "collected":

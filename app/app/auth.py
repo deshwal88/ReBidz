@@ -42,12 +42,12 @@ def load_user(user_id):
 
 
 def role_required(*roles):
-    """Allow only signed-in users with one of these roles; everyone else gets 403."""
+    """Allow only active, signed-in users with one of these roles; everyone else gets 403."""
     def decorator(view):
         @wraps(view)
         @login_required
         def wrapped(*args, **kwargs):
-            if current_user.role not in roles:
+            if current_user.status != "active" or current_user.role not in roles:
                 abort(403)
             return view(*args, **kwargs)
         return wrapped
