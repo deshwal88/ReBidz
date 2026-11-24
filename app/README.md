@@ -60,6 +60,19 @@ All pages for each role and signed out; 403s for wrong roles; too-low bid, alrea
 valid bid moves the hold from the old leader to the new one; staff collect, no-show and second-chance offer;
 new listing; wallet top-up. `db/check_data.sql` integrity row stays all zeros afterwards.
 
+### Access-rule test matrix (24 Nov 2026)
+
+Automated Flask test cases verify:
+
+| Test | bidder | staff | owner | signed out |
+|---|---|---|---|---|
+| `/my/bids` | 200 | 403 | 403 | login redirect |
+| `/staff/pickups` | 403 | 200 | 200 | login redirect |
+| `/staff/pickups/<id>/collected` | 403 | allowed | 403 | login redirect |
+| `/staff/listings/new` | 403 | 200 | 200 | login redirect |
+| `/owner/` | 403 | 403 | 200 | login redirect |
+| suspended account | 403 | 403 | 403 | login redirect |
+
 ## TODO (ideas, split as you like)
 
 - CSRF protection (Flask-WTF) on POST forms before going live

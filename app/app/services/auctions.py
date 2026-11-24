@@ -19,6 +19,15 @@ class BidError(Exception):
     """A rule stopped the action; the message is shown to the user."""
 
 
+def require_user_role(cur, user_id, *roles):
+    """Verify the database-backed actor role before a service mutation."""
+    cur.execute("SELECT role, status FROM users WHERE user_id = %s", (user_id,))
+    actor = cur.fetchone()
+    if actor is None or actor["status"] != "active" or actor["role"] not in roles:
+        raise BidError("This account is not authorized to perform that action.")
+    return actor
+
+
 def increment(cents):
     """Minimum raise over the current high bid."""
     return 25 if cents < 500 else 50 if cents < 2500 else 100 if cents < 10000 else 250 if cents < 25000 else 500
@@ -117,6 +126,7 @@ def close_expired(limit=50):
 def complete_pickup(pickup_id, staff_id):
     conn = get_conn()
     with conn.transaction(), conn.cursor() as cur:
+        require_user_role(cur, staff_id, "staff")
         cur.execute("SELECT * FROM pickups WHERE pickup_id = %s FOR UPDATE", (pickup_id,))
         p = cur.fetchone()
         if p is None or p["status"] != "awaiting":
@@ -142,6 +152,7 @@ def complete_pickup(pickup_id, staff_id):
 def mark_no_show(pickup_id, staff_id):
     conn = get_conn()
     with conn.transaction(), conn.cursor() as cur:
+        require_user_role(cur, staff_id, "staff")
         cur.execute("SELECT * FROM pickups WHERE pickup_id = %s FOR UPDATE", (pickup_id,))
         p = cur.fetchone()
         if p is None or p["status"] != "awaiting":
@@ -174,6 +185,7 @@ def mark_no_show(pickup_id, staff_id):
 def answer_offer(offer_id, user_id, accept):
     conn = get_conn()
     with conn.transaction(), conn.cursor() as cur:
+        require_user_role(cur, user_id, "bidder")
         cur.execute("SELECT * FROM second_chance_offers WHERE offer_id = %s AND user_id = %s FOR UPDATE", (offer_id, user_id))
         o = cur.fetchone()
         if o is None:
