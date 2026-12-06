@@ -13,13 +13,13 @@ bp = Blueprint("owner", __name__)
 def dashboard():
     kpi = query("""
         SELECT round(100.0 * count(*) FILTER (WHERE status IN ('sold', 'forfeited'))
-                     / NULLIF(count(*) FILTER (WHERE status <> 'open'), 0), 1) AS sell_through,
+                     / NULLIF(count(*) FILTER (WHERE status IN ('sold', 'forfeited', 'unsold')), 0), 1) AS sell_through,
                round((percentile_cont(0.5) WITHIN GROUP (ORDER BY current_high_cents::numeric / opening_cents)
                       FILTER (WHERE status IN ('sold', 'forfeited')))::numeric, 2) AS median_ratio,
                count(*) FILTER (WHERE status = 'open') AS live
         FROM auctions WHERE end_at > now() - interval '180 days'""", one=True)
     pk = query("""
-        SELECT round(100.0 * count(*) FILTER (WHERE status = 'no_show') / NULLIF(count(*) FILTER (WHERE status <> 'awaiting'), 0), 1) AS no_show_rate,
+        SELECT round(100.0 * count(*) FILTER (WHERE status = 'no_show') / NULLIF(count(*) FILTER (WHERE status IN ('picked_up', 'no_show')), 0), 1) AS no_show_rate,
                coalesce(sum(final_cents) FILTER (WHERE status = 'picked_up' AND completed_at > now() - interval '30 days'), 0) AS revenue_30d
         FROM pickups WHERE due_at > now() - interval '180 days'""", one=True)
     # categories whose items regularly sell for 3x the opening price or more
@@ -36,7 +36,7 @@ def dashboard():
                percentile_cont(0.5) WITHIN GROUP (ORDER BY a.current_high_cents) FILTER (WHERE a.bid_count > 0) AS median_final,
                round(100.0 * avg((a.bid_count = 0)::int), 1) AS pct_no_bids, count(*) AS auctions
         FROM auctions a JOIN items i USING (item_id) JOIN categories c USING (category_id)
-        WHERE a.status <> 'open' AND a.end_at > now() - interval '180 days'
+        WHERE a.status IN ('sold', 'forfeited', 'unsold') AND a.end_at > now() - interval '180 days'
         GROUP BY c.name ORDER BY auctions DESC""")
     # bids in the final hour, by weekday and hour (New York time): when to schedule closes
     heat = query("""

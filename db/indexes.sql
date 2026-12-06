@@ -13,6 +13,7 @@ ALTER TABLE item_details         ADD CONSTRAINT fk_details_item      FOREIGN KEY
 ALTER TABLE auctions             ADD CONSTRAINT fk_auctions_item     FOREIGN KEY (item_id)     REFERENCES items (item_id);
 ALTER TABLE auctions             ADD CONSTRAINT fk_auctions_relist   FOREIGN KEY (relist_of)   REFERENCES auctions (auction_id);
 ALTER TABLE auctions             ADD CONSTRAINT fk_auctions_leader   FOREIGN KEY (leader_id)   REFERENCES users (user_id);
+ALTER TABLE auctions             ADD CONSTRAINT fk_auctions_canceller FOREIGN KEY (cancelled_by) REFERENCES users (user_id);
 ALTER TABLE bids                 ADD CONSTRAINT fk_bids_auction      FOREIGN KEY (auction_id)  REFERENCES auctions (auction_id);
 ALTER TABLE bids                 ADD CONSTRAINT fk_bids_user         FOREIGN KEY (user_id)     REFERENCES users (user_id);
 ALTER TABLE watchlist            ADD CONSTRAINT fk_watch_user        FOREIGN KEY (user_id)     REFERENCES users (user_id);
@@ -37,3 +38,12 @@ CREATE INDEX idx_pickups_status_due    ON pickups (status, due_at);             
 CREATE INDEX idx_pickups_buyer         ON pickups (buyer_id);
 CREATE INDEX idx_pickups_auction       ON pickups (auction_id);
 CREATE INDEX idx_offers_user_status    ON second_chance_offers (user_id, status);
+
+-- ---------------------------------------------------------------- rules enforced by unique indexes
+CREATE UNIQUE INDEX uq_users_username_ci  ON users (lower(username));          -- usernames unique, ignoring case
+CREATE UNIQUE INDEX uq_users_email_ci     ON users (lower(email));             -- same for email
+CREATE UNIQUE INDEX uq_auctions_one_active_per_item ON auctions (item_id)      -- an item is never in two live auctions
+       WHERE status IN ('scheduled', 'open');
+CREATE INDEX idx_items_status_created  ON items (item_status, created_at)      -- staff Items page (new / relist tabs)
+       WHERE item_status IN ('new', 'relist');
+CREATE INDEX idx_auctions_scheduled_start ON auctions (start_at) WHERE status = 'scheduled';  -- opening scheduled auctions

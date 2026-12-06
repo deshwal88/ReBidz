@@ -4,7 +4,7 @@ from flask_login import current_user
 
 from ..auth import role_required
 from ..db import get_conn, query
-from ..services.auctions import BidError, answer_offer, close_expired, hold_for, min_next_bid, place_bid
+from ..services.auctions import BidError, close_expired, hold_for, min_next_bid, place_bid
 
 bp = Blueprint("bidder", __name__)
 PAGE = 24
@@ -55,7 +55,11 @@ def auction(auction_id):
                                         (me, auction_id), one=True) is not None
     need = min_next_bid(a)
     hold = hold_for(need, current_user.no_show_count) if current_user.is_authenticated else hold_for(need, 0)
-    return render_template("bidder/auction.html", a=a, history=history, watching=watching, need=need, hold=hold)
+    # staff/owner can cancel a scheduled or live auction, or a won one nobody has collected yet
+    pickup_states = [r["status"] for r in query("SELECT status FROM pickups WHERE auction_id = %s", (auction_id,))]
+    can_cancel = a["status"] in ("scheduled", "open") or (a["status"] == "sold" and "picked_up" not in pickup_states)
+    return render_template("bidder/auction.html", a=a, history=history, watching=watching, need=need, hold=hold,
+                           can_cancel=can_cancel)
 
 
 @bp.route("/auction/<int:auction_id>/bid", methods=["POST"])
@@ -90,11 +94,13 @@ def my_bids():
     close_expired()
     rows = query("""
         SELECT a.auction_id, a.status, a.end_at, a.current_high_cents, (a.leader_id = %s) AS leading,
-               i.title, i.photo_url, m.my_max, m.last_bid
+               i.title, i.photo_url, m.my_max, m.last_bid,
+               (SELECT p.status FROM pickups p WHERE p.auction_id = a.auction_id AND p.buyer_id = %s
+                ORDER BY p.pickup_id DESC LIMIT 1) AS my_pickup
         FROM (SELECT auction_id, max(amount_cents) AS my_max, max(placed_at) AS last_bid
               FROM bids WHERE user_id = %s GROUP BY auction_id) m
         JOIN auctions a USING (auction_id) JOIN items i USING (item_id)
-        ORDER BY m.last_bid DESC LIMIT 60""", (current_user.id, current_user.id))
+        ORDER BY m.last_bid DESC LIMIT 60""", (current_user.id, current_user.id, current_user.id))
     return render_template("bidder/my_bids.html", rows=rows)
 
 
@@ -132,19 +138,5 @@ def wins():
     close_expired()
     rows = query("""SELECT p.*, i.title, i.photo_url FROM pickups p JOIN auctions a USING (auction_id)
                     JOIN items i USING (item_id) WHERE p.buyer_id = %s ORDER BY p.due_at DESC LIMIT 60""", (current_user.id,))
-    offers = query("""SELECT o.*, i.title FROM second_chance_offers o JOIN auctions a USING (auction_id)
-                      JOIN items i USING (item_id) WHERE o.user_id = %s AND o.status = 'pending' AND o.expires_at > now()""",
-                   (current_user.id,))
     stats = query("SELECT win_count, no_show_count FROM users WHERE user_id = %s", (current_user.id,), one=True)
-    return render_template("bidder/wins.html", rows=rows, offers=offers, stats=stats)
-
-
-@bp.route("/my/offers/<int:offer_id>", methods=["POST"])
-@role_required("bidder")
-def offer(offer_id):
-    try:
-        deposit = answer_offer(offer_id, current_user.id, request.form.get("answer") == "accept")
-        flash("Offer accepted. Pick the item up within 3 days." if deposit else "Offer declined.", "ok")
-    except BidError as e:
-        flash(str(e), "error")
-    return redirect(url_for("bidder.wins"))
+    return render_template("bidder/wins.html", rows=rows, stats=stats)

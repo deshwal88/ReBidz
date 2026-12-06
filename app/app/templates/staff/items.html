@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="label">{{ config.STORE_NAME }} / Items</p>
+<h1>Items.</h1>
+<p class="sub">Everything not in a live auction. Schedule new and relist items when you're ready; live auctions are under Live auctions.</p>
+
+<nav class="tabs">
+  {% for t in tabs %}
+  <a href="{{ url_for('staff.items', tab=t, q=q or None, category=cat) }}" class="{{ 'on' if t == tab }}">
+    {{ {'new': 'New', 'relist': 'Relist', 'scheduled': 'Scheduled', 'sold': 'Sold'}[t] }}
+    <span class="mono">{{ "{:,}".format(counts.get(t, 0)) }}</span></a>
+  {% endfor %}
+  <a href="{{ url_for('staff.new_listing') }}" class="btn ghost" style="margin-left:auto">+ New listing</a>
+</nav>
+
+<form class="filters" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <label class="field"><span class="label">Search title or brand</span><input name="q" value="{{ q }}"></label>
+  <label class="field"><span class="label">Category</span>
+    <select name="category"><option value="">All categories</option>
+      {% for c in categories %}<option value="{{ c.category_id }}" {{ 'selected' if c.category_id == cat }}>{{ c.name }}</option>{% endfor %}
+    </select></label>
+  <button class="btn">Search</button>
+</form>
+
+<table>
+{% if tab in ('new', 'relist') %}
+  <tr><th>Item</th><th>Category</th><th>Tag</th><th class="num">Cost</th>
+      <th class="num">{{ 'Listed' if tab == 'new' else 'Last auction' }}</th><th class="num">Suggested opening</th><th></th></tr>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.title }}{% if r.brand %}<br><span class="label">{{ r.brand }} · {{ r.item_condition.replace('_', ' ') }}</span>{% endif %}</td>
+    <td>{{ r.category }}</td>
+    <td><span class="tag {{ r.item_status }}">{{ r.item_status }}</span></td>
+    <td class="num">{{ r.cost_cents|money }}</td>
+    <td class="num">{% if tab == 'new' %}{{ r.created_at|local('%b %d, %Y') }}
+        {% else %}<a href="{{ url_for('bidder.auction', auction_id=r.last_auction_id) }}">{{ r.last_end|local('%b %d, %Y') }}</a><br>
+        <span class="label">{{ r.last_opening|money }} · {{ 'no bids' if r.last_status == 'unsold' else 'not collected' }}</span>{% endif %}</td>
+    <td class="num">{{ r.suggested|money }}</td>
+    <td>{% if r.item_status in ('new', 'relist') %}<a class="btn" href="{{ url_for('staff.schedule', item_id=r.item_id) }}">Schedule</a>
+        {% else %}<button class="btn" disabled title="Already in an auction">Schedule</button>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="7">No {{ tab }} items{{ ' match' if q or cat }}.</td></tr>{% endfor %}
+{% elif tab == 'scheduled' %}
+  <tr><th>Item</th><th>Category</th><th class="num">Opening</th><th class="num">Starts</th><th class="num">Ends</th><th></th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.title }}</td><td>{{ r.category }}</td><td class="num">{{ r.opening_cents|money }}</td>
+      <td class="num">{{ r.start_at|local }}</td><td class="num">{{ r.end_at|local }}</td>
+      <td><a class="btn ghost" href="{{ url_for('bidder.auction', auction_id=r.auction_id) }}">View / cancel</a></td></tr>
+  {% else %}<tr><td colspan="6">Nothing scheduled.</td></tr>{% endfor %}
+{% else %}
+  <tr><th>Item</th><th>Category</th><th>Buyer</th><th class="num">Sold for</th><th class="num">Collected</th></tr>
+  {% for r in rows %}
+  <tr><td><a href="{{ url_for('bidder.auction', auction_id=r.auction_id) }}">{{ r.title }}</a></td><td>{{ r.category }}</td>
+      <td>{{ r.buyer }}</td><td class="num">{{ r.final_cents|money }}</td><td class="num">{{ r.completed_at|local('%b %d, %Y') }}</td></tr>
+  {% else %}<tr><td colspan="5">No sold items{{ ' match' if q or cat }}.</td></tr>{% endfor %}
+{% endif %}
+</table>
+
+{% if page > 1 or has_next %}
+<div class="pager mono">
+  {% if page > 1 %}<a href="{{ url_for('staff.items', tab=tab, q=q or None, category=cat, page=page-1) }}">← Prev</a>{% endif %}
+  <span>Page {{ page }}</span>
+  {% if has_next %}<a href="{{ url_for('staff.items', tab=tab, q=q or None, category=cat, page=page+1) }}">Next →</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

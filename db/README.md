@@ -5,6 +5,7 @@
 | `schema.sql` | Creates the 11 tables (primary keys, `CHECK` constraints). Drops existing tables first. |
 | `indexes.sql` | Foreign keys and secondary indexes, added after loading. |
 | `generate_data.py` | Simulates 3 years of store activity and loads everything with `COPY`. Runs both SQL files for you. |
+| `migration.sql` | Upgrades a database loaded with the earlier schema (e.g. Neon) to the current one **without reloading**: usernames, item status, cancel columns, demo card columns, new indexes. Safe to run twice. |
 | `check_data.sql` | Sanity checks: bids per auction, skew, timing, no-shows, price ratios, and integrity (wallets equal ledger, bids increasing). |
 | `load_report.md` | Row counts, table and index sizes, load time from the last full build. |
 | `showcase.csv` | The real, photographed items that run as the **only live auctions** (template rows: replace with yours). |
@@ -22,6 +23,7 @@ psql "$DATABASE_URL" -f check_data.sql
 
 - Same `--seed` and `--end-date` → identical data every time. Without `--end-date` the history ends "now", so counts shift slightly between runs.
 - It **drops and rebuilds** every table, so never point it at a database you want to keep.
+- **Already loaded the old schema?** Run `migration.sql` instead of rebuilding: `psql "$DATABASE_URL" -f migration.sql` (PowerShell + Docker: `Get-Content migration.sql | docker exec -i rutgers_postgresql psql -U postgres -d thrift`).
 - **Neon:** load through the **direct** connection string, not the pooled one. Expect the load to take a few minutes over the network.
 - Needs about 1.3 GB of free memory for the full build.
 
