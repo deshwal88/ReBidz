@@ -1,5 +1,7 @@
 """Bidder pages: browse (public), auction page (public), and the signed-in bidder's own pages."""
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from datetime import datetime, timezone
+
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from ..auth import role_required
@@ -34,9 +36,8 @@ def browse():
                            page=page, pages=max(1, -(-total // PAGE)), total=total)
 
 
-@bp.route("/auction/<int:auction_id>")
-def auction(auction_id):
-    close_expired()
+def auction_state(auction_id):
+    """Everything the auction page shows. Used by the page and by the 10-second status refresh."""
     a = query("""SELECT a.*, i.title, i.brand, i.item_condition, i.photo_url, c.name AS category, d.description,
                         (SELECT count(*) FROM watchlist x WHERE x.auction_id = a.auction_id) AS watchers
                  FROM auctions a JOIN items i USING (item_id) JOIN categories c USING (category_id)
@@ -44,22 +45,53 @@ def auction(auction_id):
     if a is None:
         abort(404)
     me = current_user.id if current_user.is_authenticated else None
-    # Bidders are anonymous to each other: "Bidder 3" = third person to bid on this auction.
+    # Bidders are anonymous to each other ("Bidder 3" = third person to bid on this auction).
+    # Staff and the owner see the bidder's name and username; emails stay in the pickup queue.
+    staff_view = current_user.is_authenticated and current_user.role in ("staff", "owner")
     history = query("""
         WITH firsts AS (SELECT user_id, row_number() OVER (ORDER BY min(placed_at)) AS n
                         FROM bids WHERE auction_id = %s GROUP BY user_id)
-        SELECT b.amount_cents, b.placed_at, f.n AS bidder_no, (b.user_id = %s) AS mine
-        FROM bids b JOIN firsts f USING (user_id) WHERE b.auction_id = %s
-        ORDER BY b.placed_at DESC LIMIT 50""", (auction_id, me, auction_id))
+        SELECT b.amount_cents, b.placed_at, f.n AS bidder_no, (b.user_id = %s) AS mine,
+               CASE WHEN %s THEN u.full_name END AS full_name, CASE WHEN %s THEN u.username END AS username
+        FROM bids b JOIN firsts f USING (user_id) JOIN users u USING (user_id) WHERE b.auction_id = %s
+        ORDER BY b.placed_at DESC LIMIT 50""", (auction_id, me, staff_view, staff_view, auction_id))
+    need = min_next_bid(a)
+    hold = hold_for(need, current_user.no_show_count if current_user.is_authenticated else 0)
+    return a, history, need, hold, staff_view
+
+
+@bp.route("/auction/<int:auction_id>")
+def auction(auction_id):
+    close_expired()
+    a, history, need, hold, staff_view = auction_state(auction_id)
+    me = current_user.id if current_user.is_authenticated else None
     watching = me is not None and query("SELECT 1 FROM watchlist WHERE user_id = %s AND auction_id = %s",
                                         (me, auction_id), one=True) is not None
-    need = min_next_bid(a)
-    hold = hold_for(need, current_user.no_show_count) if current_user.is_authenticated else hold_for(need, 0)
     # staff/owner can cancel a scheduled or live auction, or a won one nobody has collected yet
     pickup_states = [r["status"] for r in query("SELECT status FROM pickups WHERE auction_id = %s", (auction_id,))]
     can_cancel = a["status"] in ("scheduled", "open") or (a["status"] == "sold" and "picked_up" not in pickup_states)
     return render_template("bidder/auction.html", a=a, history=history, watching=watching, need=need, hold=hold,
-                           can_cancel=can_cancel)
+                           can_cancel=can_cancel, staff_view=staff_view)
+
+
+@bp.route("/auction/<int:auction_id>/status")
+def auction_status(auction_id):
+    """Polled every 10 seconds by the auction page: new bids, extended end time, or a status change
+    (closed, cancelled, opened) show up without a reload."""
+    close_expired()
+    a, history, need, hold, staff_view = auction_state(auction_id)
+    money = current_app.jinja_env.filters["money"]
+    me = current_user.id if current_user.is_authenticated else None
+    return jsonify(
+        status=a["status"], bid_count=a["bid_count"], extension_count=a["extension_count"],
+        end_at=a["end_at"].isoformat(), start_at=a["start_at"].isoformat(),
+        server_now=datetime.now(timezone.utc).isoformat(),
+        current=money(a["current_high_cents"] or a["opening_cents"]),
+        current_label="Current bid" if a["current_high_cents"] else "Opening price",
+        leading=me is not None and a["leader_id"] == me,
+        need_cents=need, need=money(need), hold=money(hold), watchers=a["watchers"],
+        history_html=render_template("bidder/_bid_history.html", history=history, staff_view=staff_view),
+    )
 
 
 @bp.route("/auction/<int:auction_id>/bid", methods=["POST"])

@@ -1,66 +1,125 @@
-/* ReBidz: minimal black and white, matching the mockups. One accent (red) for urgent states only. */
-:root { --ink: #111; --mute: #6b6b6b; --rule: #d4d4d4; --bg: #fff; --soft: #f4f4f2; --accent: #c0392b; }
+/* ReBidz: Material-style dark theme (MUI look in plain CSS: Roboto, raised surfaces, rounded corners).
+   Colors live in the variables below; the theme block at the end picks one palette. */
+:root {
+  --bg: #121212; --surface: #1e1e1e; --surface2: #262626; --ink: #ececec; --mute: #a3a3a3; --rule: #333;
+  --primary: #e0a84a; --on-primary: #1a1408; --accent: #ef6b5b; --ok: #6fcf97; --heat-rgb: 224, 168, 74;
+  --pattern-opacity: .05; --radius: 12px;
+  --shadow-1: 0 1px 3px rgba(0,0,0,.5), 0 1px 2px rgba(0,0,0,.4);
+  --shadow-2: 0 4px 12px rgba(0,0,0,.45), 0 2px 4px rgba(0,0,0,.35);
+}
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Inter", Helvetica, Arial, sans-serif; }
+html { background: var(--bg); }
+body { margin: 0; min-height: 100vh; color: var(--ink); position: relative;
+       font: 15px/1.55 "Roboto", "Helvetica Neue", Arial, sans-serif; }
+/* thrift-finds watermark, fixed behind everything */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+               background: url("../img/thrift-pattern.svg") repeat; background-size: 480px;
+               opacity: var(--pattern-opacity); }
 a { color: inherit; }
-.mono, .label, th, .price, .timer { font-family: "IBM Plex Mono", ui-monospace, monospace; }
-.label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
+a:hover { color: var(--primary); }
+.mono, .price, .timer, td.num, .kpi .v { font-family: "Roboto Mono", ui-monospace, monospace; }
+.label { font-size: 11px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
 
-header.top { border-bottom: 1px solid var(--ink); }
-header.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
-header.top .brand { font-weight: 500; font-size: 17px; text-decoration: none; margin-right: 8px; }
-header.top nav { display: flex; gap: 20px; flex: 1; }
-header.top nav a { text-decoration: none; font-size: 14px; }
-header.top nav a.on { text-decoration: underline; text-underline-offset: 6px; }
-.chip { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--mute); }
+/* app bar */
+header.top { background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px);
+             box-shadow: var(--shadow-2); position: sticky; top: 0; z-index: 10; }
+header.top .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+header.top .brand { font-weight: 700; font-size: 18px; letter-spacing: .01em; text-decoration: none; margin-right: 8px; }
+header.top .brand::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+                            background: var(--primary); margin-right: 10px; vertical-align: 2px; }
+header.top nav { display: flex; gap: 6px; flex: 1; }
+header.top nav a { text-decoration: none; font-size: 14px; font-weight: 500; padding: 8px 12px; border-radius: 8px; color: var(--mute); }
+header.top nav a:hover { background: var(--surface2); color: var(--ink); }
+header.top nav a.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.chip { font-size: 12px; color: var(--mute); background: var(--surface2); padding: 6px 12px; border-radius: 16px; }
 
-main { padding: 32px 0 64px; }
-h1 { font-weight: 300; font-size: 44px; letter-spacing: -.02em; margin: 6px 0 8px; line-height: 1.1; }
+main { padding: 36px 0 72px; }
+h1 { font-weight: 300; font-size: 46px; letter-spacing: -.01em; margin: 6px 0 8px; line-height: 1.12; }
 h2 { font-weight: 500; font-size: 20px; margin: 32px 0 12px; }
 .sub { color: var(--mute); margin: 0 0 24px; }
 
-.btn { display: inline-block; border: 1px solid var(--ink); background: var(--ink); color: #fff; padding: 9px 16px;
-       font: 500 14px Inter, sans-serif; cursor: pointer; text-decoration: none; }
-.btn.ghost { background: #fff; color: var(--ink); }
-input, select, textarea { font: inherit; border: 1px solid var(--ink); padding: 8px 10px; background: #fff; width: 100%; }
+/* buttons (MUI "contained" and "outlined") */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--primary);
+       background: var(--primary); color: var(--on-primary); padding: 9px 18px; border-radius: 8px; cursor: pointer;
+       font: 500 14px/1.2 "Roboto", sans-serif; letter-spacing: .04em; text-transform: uppercase; text-decoration: none;
+       box-shadow: var(--shadow-1); transition: filter .15s, box-shadow .15s; }
+.btn:hover { filter: brightness(1.08); box-shadow: var(--shadow-2); color: var(--on-primary); }
+.btn.ghost { background: transparent; color: var(--primary); box-shadow: none; }
+.btn.ghost:hover { background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); }
+.btn[disabled] { opacity: .35; cursor: not-allowed; filter: none; }
+
+/* text fields (MUI "outlined") */
+input, select, textarea { font: inherit; color: var(--ink); background: var(--surface2); border: 1px solid var(--rule);
+                          border-radius: 8px; padding: 10px 12px; width: 100%; outline: none; transition: border-color .15s, box-shadow .15s; }
+input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent); }
+input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--mute) 70%, transparent); }
+input[type=radio] { width: auto; accent-color: var(--primary); }
+input[type=date], input[type=datetime-local] { color-scheme: dark; }
 form.inline { display: inline; }
-.filters { display: grid; grid-template-columns: 2fr 1fr auto; gap: 12px; align-items: end; margin-bottom: 24px; }
-.field { display: flex; flex-direction: column; gap: 4px; }
+.filters { display: grid; grid-template-columns: 2fr 1fr auto; gap: 12px; align-items: end; margin-bottom: 24px;
+           background: var(--surface); padding: 16px; border-radius: var(--radius); box-shadow: var(--shadow-1); }
+.field { display: flex; flex-direction: column; gap: 6px; }
 
-.flash { border: 1px solid var(--ink); padding: 10px 14px; margin-bottom: 20px; }
-.flash.error { border-color: var(--accent); color: var(--accent); }
+/* alerts */
+.flash { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); border-left: 4px solid var(--ok);
+         padding: 12px 16px; margin-bottom: 20px; border-radius: 8px; box-shadow: var(--shadow-1); }
+.flash.error { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-left-color: var(--accent); }
 
+/* auction cards */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 24px; }
-.card { border: 1px solid var(--rule); text-decoration: none; display: block; }
-.card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: var(--soft); }
-.card .body { padding: 12px 14px; }
-.card .title { margin: 4px 0; font-weight: 500; }
-.card .row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; }
-.price { font-size: 18px; }
+.card { background: var(--surface); border-radius: var(--radius); overflow: hidden; text-decoration: none; display: block;
+        box-shadow: var(--shadow-1); transition: transform .15s, box-shadow .15s; }
+.card:hover { transform: translateY(-3px); box-shadow: var(--shadow-2); color: inherit; }
+.card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: var(--surface2); }
+.card .body { padding: 14px 16px 16px; }
+.card .title { margin: 4px 0; font-weight: 500; font-size: 16px; }
+.card .row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; }
+.price { font-size: 20px; font-weight: 500; color: var(--primary); }
+.timer { color: var(--ink); }
 .timer.soon, .urgent { color: var(--accent); }
 
+/* auction page */
 .split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; }
-.split img { width: 100%; border: 1px solid var(--rule); background: var(--soft); }
-.panel { border: 1px solid var(--ink); }
-.panel .head { background: var(--ink); color: #fff; padding: 10px 16px; }
-.panel .head .label { color: #ccc; }
-.panel .inner { padding: 16px; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 24px; margin: 8px 0 8px; }
-.kpi { border-top: 1px solid var(--ink); padding-top: 10px; }
-.kpi .v { font-family: "IBM Plex Mono", monospace; font-size: 28px; }
+.split img { width: 100%; border-radius: var(--radius); background: var(--surface2); box-shadow: var(--shadow-1); }
+.panel { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-2); overflow: hidden; }
+.panel .head { background: var(--surface2); color: var(--ink); padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+.panel .head.label { color: var(--primary); }
+.panel .inner { padding: 18px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 20px; margin: 4px 0 10px; }
+.kpi { background: var(--surface); padding: 2px 0; }
+main > .kpis .kpi { padding: 14px 16px; border-radius: var(--radius); box-shadow: var(--shadow-1); }
+.kpi .v { font-size: 28px; font-weight: 500; }
 
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+/* tables */
+table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; background: var(--surface);
+        border-radius: var(--radius); box-shadow: var(--shadow-1); overflow: hidden; }
 th { font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--mute);
-     text-align: left; border-bottom: 1px solid var(--ink); padding: 0 10px 6px 0; }
-td { border-bottom: 1px solid var(--rule); padding: 8px 10px 8px 0; vertical-align: top; }
-td.num, th.num { text-align: right; font-family: "IBM Plex Mono", monospace; }
-.pager { display: flex; gap: 12px; margin-top: 24px; align-items: center; }
+     text-align: left; background: var(--surface2); padding: 12px 12px; }
+td { border-top: 1px solid var(--rule); padding: 10px 12px; vertical-align: top; }
+tr:hover td { background: color-mix(in srgb, var(--surface2) 55%, transparent); }
+td.num, th.num { text-align: right; }
+.pager { display: flex; gap: 16px; margin-top: 24px; align-items: center; }
+.pager a { color: var(--primary); text-decoration: none; }
 
-.heat { display: grid; grid-template-columns: 40px repeat(24, 1fr); gap: 2px; font-family: "IBM Plex Mono", monospace; font-size: 10px; }
-.heat div { height: 18px; }
+/* owner heatmap */
+.heat { display: grid; grid-template-columns: 40px repeat(24, 1fr); gap: 3px; font-family: "Roboto Mono", monospace; font-size: 10px;
+        background: var(--surface); padding: 16px; border-radius: var(--radius); box-shadow: var(--shadow-1); }
+.heat div { height: 18px; border-radius: 3px; }
 .heat .h { color: var(--mute); text-align: center; height: auto; }
 .heat .d { color: var(--mute); height: auto; line-height: 18px; }
+
+/* Items page */
+.tabs { display: flex; gap: 6px; align-items: center; margin-bottom: 20px; border-bottom: 1px solid var(--rule); }
+.tabs a:not(.btn) { text-decoration: none; padding: 12px 14px; border-bottom: 2px solid transparent; color: var(--mute); font-weight: 500; }
+.tabs a.on { border-bottom-color: var(--primary); color: var(--primary); }
+.tabs .mono { color: var(--mute); font-size: 12px; margin-left: 4px; background: var(--surface2); padding: 1px 7px; border-radius: 10px; }
+.tag { font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px;
+       border-radius: 12px; white-space: nowrap; background: var(--surface2); color: var(--ink); }
+.tag.new { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); }
+.tag.relist { background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--primary); }
+.tag.sold { background: var(--ink); color: var(--bg); }
+.handle { font-family: "Roboto Mono", monospace; font-size: 12px; color: var(--mute); }
 
 @media (max-width: 760px) {
   .split, .filters { grid-template-columns: 1fr; }
@@ -68,13 +127,18 @@ td.num, th.num { text-align: right; font-family: "IBM Plex Mono", monospace; }
   h1 { font-size: 32px; }
 }
 
-/* Items page */
-.tabs { display: flex; gap: 22px; align-items: center; border-bottom: 1px solid var(--rule); margin-bottom: 20px; }
-.tabs a:not(.btn) { text-decoration: none; padding: 10px 0; border-bottom: 2px solid transparent; }
-.tabs a.on { border-bottom-color: var(--ink); font-weight: 500; }
-.tabs .mono { color: var(--mute); font-size: 12px; margin-left: 4px; }
-.tag { font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
-       border: 1px solid var(--ink); padding: 1px 6px; white-space: nowrap; }
-.tag.relist { border-style: dashed; }
-.tag.sold { background: var(--ink); color: #fff; }
-.btn[disabled] { opacity: .35; cursor: not-allowed; }
+/* ---------------------------------------------------------------- palette */
+/* Midnight Denim with beige: navy background, brand blue #213F84 for the app bar, panel and table headers,
+   beige #F1EAD2 for buttons, prices and highlights */
+:root { --bg: #0d1626; --surface: #142238; --surface2: #1b2c4a; --brand: #213F84; --ink: #eef0f4; --mute: #9fabc0;
+        --rule: #2a3c5c; --primary: #F1EAD2; --on-primary: #14213d; --accent: #ff7b72; --ok: #7ee2a8;
+        --heat-rgb: 241, 234, 210; --pattern-opacity: .08; }
+header.top { background: color-mix(in srgb, var(--brand) 94%, transparent); }
+header.top nav a { color: color-mix(in srgb, var(--ink) 78%, transparent); }
+header.top nav a:hover { background: rgba(255,255,255,.08); }
+header.top nav a.on { background: rgba(241,234,210,.16); color: var(--primary); }
+.chip { background: rgba(0,0,0,.22); color: var(--ink); }
+.panel .head, th { background: var(--brand); color: var(--ink); }
+.panel .head.label { color: var(--primary); }
+th { color: color-mix(in srgb, var(--ink) 80%, transparent); }
+.tag.relist { background: color-mix(in srgb, var(--brand) 70%, transparent); color: var(--primary); }

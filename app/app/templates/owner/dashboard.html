@@ -33,7 +33,7 @@
   <div></div>{% for h in range(24) %}<div class="h">{{ h }}</div>{% endfor %}
   {% for day in grid %}
     <div class="d">{{ ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][loop.index0] }}</div>
-    {% for n in day %}<div title="{{ n }} bids" style="background: rgba(17,17,17,{{ '%.2f'|format(n / top) }})"></div>{% endfor %}
+    {% for n in day %}<div title="{{ n }} bids" style="background: rgba(var(--heat-rgb), {{ '%.2f'|format(0.06 + 0.94 * n / top) }})"></div>{% endfor %}
   {% endfor %}
 </div>
 {% endblock %}

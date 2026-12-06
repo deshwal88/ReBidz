@@ -182,6 +182,7 @@ erDiagram
 | Retractions | Not allowed |
 | Pickup window | 3 days; no-show = deposit forfeited + strike; 3 strikes = suspended |
 | Runner-up | If the winner misses pickup, the next-highest bidder **wins automatically** at their last bid (no accept step); deposit taken from their wallet, 3 days to collect. Stated next to the Place bid button |
+| Ending early | Owner can end a live auction now: the leading bidder wins exactly as if time ran out (pickup due in 3 days) |
 | Second no-show | Item goes back to Items → Relist (also if no runner-up or they can't cover the deposit) |
 | Relisting | Staff/owner reschedule relist items; suggested opening 80% of the last |
 | Cancelling | Staff/owner can cancel a scheduled, live or not-yet-collected auction with a reason: holds released, forfeited deposits refunded (`refund` ledger entry); collected auctions can't be cancelled |
@@ -193,7 +194,8 @@ erDiagram
 |---|---|---|---|
 | Listings, auctions, bid amounts | Read | Read | Read |
 | Own bids, wins, wallet, watchlist | Read + write | No | Read |
-| Other bidders' identities, wallets | No | Pickups only (name, contact) | Read |
+| Other bidders' identities | No ("Bidder 3", own bids shown as "You") | Name + username on bid history; email on pickups only | Name + username on bid history; email on pickups |
+| Other bidders' wallets | No | No | Read |
 | Items and auctions | No | Create, edit, cancel | Read + write |
 | Pickups | Own only | Read + mark collected / no-show | Read + mark collected / no-show |
 | Reports, pricing rule, staff accounts | No | No | Read + write |

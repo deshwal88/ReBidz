@@ -64,6 +64,7 @@ class AccessControlTestCase(unittest.TestCase):
                 return {"sell_through": 0, "median_ratio": 0, "live": 0}
             return []
         owner.query = owner_query
+        owner.end_auction_now = lambda *args, **kwargs: {"winner": None}
 
     def login(self, role):
         response = self.client.get(f"/_test-login/{role}")
@@ -103,6 +104,13 @@ class AccessControlTestCase(unittest.TestCase):
             for tab in ("new", "relist", "scheduled", "sold"):
                 self.assertEqual(self.client.get(f"/staff/items?tab={tab}").status_code, 200)
             self.assertEqual(self.client.post("/staff/auctions/1/cancel", data={"reason": "x"}).status_code, 302)
+
+    def test_only_owner_can_end_an_auction_early(self):
+        for role in ("bidder", "staff"):
+            self.login(role)
+            self.assertEqual(self.client.post("/owner/auctions/1/end").status_code, 403)
+        self.login("owner")
+        self.assertEqual(self.client.post("/owner/auctions/1/end").status_code, 302)
 
     def test_signup_page_is_public_and_validates(self):
         from datetime import date
