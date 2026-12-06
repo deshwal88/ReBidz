@@ -67,3 +67,14 @@ td.num, th.num { text-align: right; font-family: "IBM Plex Mono", monospace; }
   header.top .wrap { flex-wrap: wrap; height: auto; padding: 10px 24px; gap: 10px; }
   h1 { font-size: 32px; }
 }
+
+/* Items page */
+.tabs { display: flex; gap: 22px; align-items: center; border-bottom: 1px solid var(--rule); margin-bottom: 20px; }
+.tabs a:not(.btn) { text-decoration: none; padding: 10px 0; border-bottom: 2px solid transparent; }
+.tabs a.on { border-bottom-color: var(--ink); font-weight: 500; }
+.tabs .mono { color: var(--mute); font-size: 12px; margin-left: 4px; }
+.tag { font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+       border: 1px solid var(--ink); padding: 1px 6px; white-space: nowrap; }
+.tag.relist { border-style: dashed; }
+.tag.sold { background: var(--ink); color: #fff; }
+.btn[disabled] { opacity: .35; cursor: not-allowed; }

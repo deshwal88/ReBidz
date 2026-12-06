@@ -32,3 +32,14 @@ SELECT (SELECT count(*) FROM wallets w LEFT JOIN (SELECT user_id, sum(amount_cen
        (SELECT count(*) FROM (SELECT amount_cents, lag(amount_cents) OVER (PARTITION BY auction_id ORDER BY placed_at, bid_id) p FROM bids) x
         WHERE amount_cents <= p) AS not_increasing,
        (SELECT count(*) FROM auctions a WHERE a.bid_count>0 AND a.current_high_cents <> (SELECT max(amount_cents) FROM bids b WHERE b.auction_id=a.auction_id)) AS high_mismatch;
+\echo '== item status (new / live / awaiting_pickup / relist / sold)'
+SELECT item_status, count(*) FROM items GROUP BY 1 ORDER BY 2 DESC;
+\echo '== integrity: item_status matches auctions and pickups, one active auction per item (all should be 0)'
+SELECT count(*) FILTER (WHERE i.item_status = 'live' AND NOT EXISTS
+           (SELECT 1 FROM auctions a WHERE a.item_id = i.item_id AND a.status IN ('open', 'scheduled'))) AS live_without_auction,
+       count(*) FILTER (WHERE i.item_status <> 'live' AND EXISTS
+           (SELECT 1 FROM auctions a WHERE a.item_id = i.item_id AND a.status IN ('open', 'scheduled'))) AS auction_but_not_live,
+       count(*) FILTER (WHERE i.item_status = 'awaiting_pickup' AND NOT EXISTS
+           (SELECT 1 FROM pickups p JOIN auctions a USING (auction_id) WHERE a.item_id = i.item_id AND p.status = 'awaiting')) AS awaiting_without_pickup,
+       (SELECT count(*) FROM (SELECT item_id FROM auctions WHERE status IN ('open', 'scheduled') GROUP BY 1 HAVING count(*) > 1) x) AS item_in_two_auctions
+FROM items i;

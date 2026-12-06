@@ -34,8 +34,9 @@ What the data looks like (and why):
     few draw crowds; a few categories regularly sell far above their opening price.
   * Timing: busy evenings, quiet nights, ~40% of bids in the final hour; a bid in the last 2 minutes adds
     2 minutes (soft close).
-  * After the close: pickups within 3 days, ~7% no-shows (deposit forfeited, strike, second-chance offer to
-    the runner-up), unsold items relisted once at a lower price.
+  * After the close: pickups within 3 days, ~7% no-shows (deposit forfeited, strike; the runner-up then wins
+    automatically at their last bid). Unsold items, or items whose runner-up also missed pickup, are relisted
+    once at a lower price; the rest stay on the shelf as item_status 'relist'.
   * Money: each user's wallet is replayed in time order, so balances equal the sum of the ledger, never go
     negative, and held_cents equals the holds that are live now.
 Times are generated in America/New_York local time.
@@ -453,29 +454,31 @@ class Generator:
             self.no_shows[w] += 1
             if self.no_shows[w] >= 3: self.suspended_at[w] = due
             a["status"] = "forfeited"
-            # second-chance offer to the runner-up, at their last bid
+            # the runner-up wins automatically at their last bid (no accept step); the offer row records it
             others = [(amt, u) for u, amt, _ in a["bids"] if u != w and u not in self.suspended_at]
-            accepted = False
+            reassigned = False
             if others:
                 amt, ru = max(others)
-                off = dict(auction=ai, user=ru, amount=amt, offered=due, expires=due + DAY, status="pending")
-                self.offers.append(off)
-                if off["expires"] <= self.NOW:
-                    off["status"] = r.choice(["accepted", "declined", "expired"], p=[.5, .3, .2])
-                    if off["status"] == "accepted":
-                        accepted = True
-                        t_acc = due + r.uniform(HOUR, 20 * HOUR)
-                        dep2 = self.deposit(ru, amt)
-                        p2 = dict(auction=ai, buyer=ru, offer=len(self.offers) - 1, final=amt, deposit=dep2,
-                                  due=t_acc + 3 * DAY, status="awaiting", completed=None, staff=None)
-                        if p2["due"] <= self.NOW:
-                            p2["status"], p2["completed"] = "picked_up", t_acc + r.uniform(2 * HOUR, 60 * HOUR)
-                            p2["staff"] = self.staff[r.integers(len(self.staff))]
-                        self.pickups.append(p2)
-                        a["status"] = "sold"
-                else:
-                    accepted = True                                          # still pending: keep it forfeited, no relist yet
-            if not accepted:
+                self.offers.append(dict(auction=ai, user=ru, amount=amt, offered=due, expires=due, status="accepted"))
+                self.win_count[ru] += 1
+                p2 = dict(auction=ai, buyer=ru, offer=len(self.offers) - 1, final=amt, deposit=self.deposit(ru, amt),
+                          due=due + 3 * DAY, status="awaiting", completed=None, staff=None)
+                self.pickups.append(p2)
+                a["status"] = "sold"
+                reassigned = True
+                if p2["due"] <= self.NOW:
+                    ns2 = r.random() < self.u_noshow[ru]
+                    if ns2 and self.no_shows[ru] == 2 and self.last_bid[ru] > p2["due"]: ns2 = False
+                    if not ns2:
+                        p2["status"], p2["completed"] = "picked_up", due + r.uniform(2 * HOUR, 70 * HOUR)
+                        p2["staff"] = self.staff[r.integers(len(self.staff))]
+                    else:                                                    # second no-show: back on the shelf
+                        p2["status"] = "no_show"
+                        self.no_shows[ru] += 1
+                        if self.no_shows[ru] >= 3: self.suspended_at[ru] = p2["due"]
+                        a["status"] = "forfeited"
+                        reassigned = False
+            if not reassigned:
                 b = self.maybe_relist(a, .5)
                 if b and b["bids"] and b["end"] <= self.NOW:
                     heapq.heappush(heap, (b["end"], b["idx"]))
@@ -549,12 +552,26 @@ class Generator:
 
     # ---------------------------------------------------------------- rows for COPY, with final ids
     def rows(self):
-        users = [(i + 1, role, nm, em, ph, "suspended" if i in self.suspended_at else "active",
+        users = [(i + 1, role, nm, em.split("@")[0].replace(".", "_"), em, ph,
+                  "suspended" if i in self.suspended_at else "active",
                   int(self.win_count[i]), int(self.no_shows[i]), self.ts(su))
                  for i, (role, nm, em, ph, su) in enumerate(self.users)]
         wallets = [(i + 1, int(self.balance[i]), int(self.held[i]), self.ts(self.NOW)) for i in range(len(self.users))]
         categories = [(i + 1, c[0]) for i, c in enumerate(CATEGORIES)]
-        items = [(i + 1, c, s + 1, t, b, cond, cost, ph, src, self.ts(cr))
+        latest = {}
+        for a in self.auctions:
+            if a["item"] not in latest or a["start"] > latest[a["item"]]["start"]: latest[a["item"]] = a
+        p_by_auction = {}
+        for p in self.pickups: p_by_auction.setdefault(p["auction"], set()).add(p["status"])
+        def item_status(i):
+            a = latest.get(i)
+            if a is None: return "new"
+            if a["status"] in ("open", "scheduled"): return "live"
+            if a["status"] == "sold":
+                ps = p_by_auction.get(a["idx"], set())
+                return "sold" if "picked_up" in ps else "awaiting_pickup"
+            return "relist"                                                  # unsold or forfeited
+        items = [(i + 1, c, s + 1, t, b, cond, cost, ph, src, item_status(i), self.ts(cr))
                  for i, (c, s, t, b, cond, cost, ph, src, cr) in enumerate(self.items)]
         details = [(i + 1, d) for i, d in enumerate(self.details)]
         order = sorted(range(len(self.auctions)), key=lambda i: self.auctions[i]["start"])
@@ -584,10 +601,10 @@ class Generator:
         ledger = [(k + 1, u + 1, aid[ai] if ai is not None else None, typ, amt, self.ts(t))
                   for k, (u, ai, typ, amt, t) in enumerate(led)]
         return [
-            ("users", "user_id, role, full_name, email, password_hash, status, win_count, no_show_count, created_at", users),
+            ("users", "user_id, role, full_name, username, email, password_hash, status, win_count, no_show_count, created_at", users),
             ("wallets", "user_id, balance_cents, held_cents, updated_at", wallets),
             ("categories", "category_id, name", categories),
-            ("items", "item_id, category_id, listed_by, title, brand, item_condition, cost_cents, photo_url, data_source, created_at", items),
+            ("items", "item_id, category_id, listed_by, title, brand, item_condition, cost_cents, photo_url, data_source, item_status, created_at", items),
             ("item_details", "item_id, description", details),
             ("auctions", "auction_id, item_id, relist_of, opening_cents, min_increment_cents, start_at, original_end_at, end_at, "
                          "extension_count, status, current_high_cents, leader_id, bid_count", auctions),

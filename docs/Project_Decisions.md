@@ -68,7 +68,7 @@ erDiagram
     auctions ||--o{ pickups : "collected through"
     users ||--o{ pickups : "buys (buyer_id)"
     users |o--o{ pickups : "handles (handled_by)"
-    second_chance_offers |o--o| pickups : "becomes, if accepted"
+    second_chance_offers |o--o| pickups : "runner-up's pickup"
     users ||--|| wallets : "owns"
     users ||--o{ wallet_ledger : "has entries"
     auctions |o--o{ wallet_ledger : "paid through"
@@ -172,15 +172,20 @@ erDiagram
 
 | Rule | Value |
 |---|---|
-| Auction length | 7 days |
-| Opening price | Set by owner; default cost + 10% |
+| Auction length | Staff/owner choose: 1 hour to 14 days (default 7 days); start now or at a scheduled time |
+| Listing flow | New listing adds the item to **Items → New**; staff/owner schedule the auction from there. An item can never be in two auctions at once (unique index) |
+| Item status | `new` → `live` → `awaiting_pickup` → `sold` (collected and paid); back to `relist` if no bids, both buyers miss pickup, or a later auction is cancelled |
+| Opening price | Set by staff/owner; suggested cost + 10% (new) or 80% of the last opening (relist) |
 | Deposit hold on leading bid | 20% (min $2); 40% for unreliable bidders; released when outbid |
 | Minimum increment | $0.25 under $5 · $0.50 to $25 · $1 to $100 · $2.50 to $250 · $5 above (changed from the pitch's $1/$2/$5: thrift items are cheap, and a $1 step on a $3 item ends bidding too early) |
 | Soft close | A bid in the last 2 min adds 2 min |
 | Retractions | Not allowed |
 | Pickup window | 3 days; no-show = deposit forfeited + strike; 3 strikes = suspended |
-| Second-chance offer | Runner-up offered the item at their last bid, 24 h to accept |
-| Relisting | Once, at a lower opening price |
+| Runner-up | If the winner misses pickup, the next-highest bidder **wins automatically** at their last bid (no accept step); deposit taken from their wallet, 3 days to collect. Stated next to the Place bid button |
+| Second no-show | Item goes back to Items → Relist (also if no runner-up or they can't cover the deposit) |
+| Relisting | Staff/owner reschedule relist items; suggested opening 80% of the last |
+| Cancelling | Staff/owner can cancel a scheduled, live or not-yet-collected auction with a reason: holds released, forfeited deposits refunded (`refund` ledger entry); collected auctions can't be cancelled |
+| Sign-up | Full name, unique username (case-insensitive), unique email, password (8+), date of birth (18+), demo card (any digits; only brand, last 4, expiry stored). New accounts are bidders; login by email or username |
 
 ## 5. Access rules (must be enforced in Flask on every route)
 
@@ -190,7 +195,7 @@ erDiagram
 | Own bids, wins, wallet, watchlist | Read + write | No | Read |
 | Other bidders' identities, wallets | No | Pickups only (name, contact) | Read |
 | Items and auctions | No | Create, edit, cancel | Read + write |
-| Pickups | Own only | Read + mark collected / no-show | Read |
+| Pickups | Own only | Read + mark collected / no-show | Read + mark collected / no-show |
 | Reports, pricing rule, staff accounts | No | No | Read + write |
 
 A page reachable by editing the URL is not protected; every route checks the logged-in user's role and ID.
@@ -205,7 +210,7 @@ A page reachable by editing the URL is not protected; every route checks the log
 | Primary table | **1,111,955 bids** (seed 42), simulated auction by auction |
 | Skew (measured) | Median 6 bids per auction, average 10, top 1% over 56; 20% of auctions get no bids; top 5% of bidders place 52% of bids |
 | Timing | ~40% of bids in the final hour; evening and weekend closes; quiet overnight; soft-close extensions simulated |
-| Outcomes (measured) | 77% sell; 6.9% no-shows → forfeits, strikes, second-chance offers (~half accepted); unsold items relisted once; typical final price 2.4× opening, 4–6× in vintage and designer categories |
+| Outcomes (measured) | 77% sell; ~7% no-shows → forfeits, strikes; the runner-up wins automatically; unsold items relisted once; typical final price 2.4× opening, 4–6× in vintage and designer categories |
 | Money | Each user's wallet replayed in time order, so balances always equal the ledger and never go negative |
 | Loading | Tables created without indexes → `COPY` → indexes and foreign keys → `ANALYZE` |
 | Report | Prints row count, table size, index size and load time per table (needed on the project page) |
@@ -245,3 +250,5 @@ Actual rows (full build, seed 42): bids 1,111,955 · watchlist ~272K · wallet_l
 |---|---|---|
 | Collect 150–200 real store items, or generate everything? | Team | 11/24 |
 | Who takes which column of the split? | Team | 11/23 |
+
+## 10. Some changes are made on 4th December 

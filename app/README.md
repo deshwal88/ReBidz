@@ -30,9 +30,11 @@ app/
   db.py                one psycopg connection per request; query() helper
   auth.py              User class, login/logout, role_required("bidder" | "staff" | "owner")
   filters.py           money, timeleft, local time, photo() placeholder
-  services/auctions.py ALL money-moving transactions (bid, close, pickup, no-show, offers)
+  services/auctions.py ALL money-moving transactions (bid, open/close, schedule, pickup, no-show, cancel)
+  auth.py              also /signup (validation in validate_signup)
   routes/bidder.py     /  /auction/<id>  /my/bids  /my/wallet  /my/wins
-  routes/staff.py      /staff/pickups  /staff/listings/new   (staff + owner)
+  routes/staff.py      /staff/items (new/relist/scheduled/sold)  /staff/items/<id>/schedule  /staff/listings/new
+                       /staff/pickups  /staff/auctions/<id>/cancel   (staff + owner)
   routes/owner.py      /owner/   dashboard queries
   templates/           Jinja pages, black-and-white mockup style
   static/              style.css, placeholder.svg, items/ (showcase photos go here)
@@ -50,7 +52,13 @@ run.py                 local entry point
 | Increments $0.25 / $0.50 / $1 / $2.50 / $5 | `increment` |
 | Bid in the last 2 minutes extends the auction 2 minutes | `place_bid` |
 | Expired auctions close lazily on page loads (`SKIP LOCKED`), since Vercel has no background jobs | `close_expired` |
-| Pickup: deposit captured, rest charged; no-show forfeits deposit, adds a strike, 3 strikes suspends, runner-up gets a 24h offer | `complete_pickup`, `mark_no_show`, `answer_offer` |
+| Scheduled auctions open lazily too; auction length 1 hour to 14 days | `close_expired`, `schedule_auction` |
+| An item is never in two auctions: greyed-out button, item row locked and re-checked, unique index `uq_auctions_one_active_per_item` | `schedule_auction` |
+| `items.item_status` (new / live / awaiting_pickup / relist / sold) changes in the same transaction as each step | every service function |
+| Collected: deposit captured, rest charged, item `sold` | `complete_pickup` |
+| No-show: deposit forfeited, strike (3 = suspended). 1st no-show: runner-up wins automatically, deposit taken from their wallet, 3 days to collect. 2nd no-show (or no runner-up / can't cover deposit): item back to `relist` | `mark_no_show` |
+| Cancel (staff/owner, reason required): leader hold or pickup deposit released, forfeited deposits refunded; collected auctions can't be cancelled | `cancel_auction` |
+| Sign-up: unique username and email ignoring case (unique indexes), 18+, password hashed, demo card keeps only brand/last 4/expiry; user + wallet in one transaction | `signup`, `validate_signup` |
 
 Database time (`now()`) is used for all deadlines, never the web server's clock.
 
@@ -68,7 +76,9 @@ Automated Flask test cases verify:
 |---|---|---|---|---|
 | `/my/bids` | 200 | 403 | 403 | login redirect |
 | `/staff/pickups` | 403 | 200 | 200 | login redirect |
-| `/staff/pickups/<id>/collected` | 403 | allowed | 403 | login redirect |
+| `/staff/pickups/<id>/collected` | 403 | allowed | allowed | login redirect |
+| `/staff/items`, `/staff/auctions/<id>/cancel` | 403 | allowed | allowed | login redirect |
+| `/signup` | — | — | — | 200 |
 | `/staff/listings/new` | 403 | 200 | 200 | login redirect |
 | `/owner/` | 403 | 403 | 200 | login redirect |
 | suspended account | 403 | 403 | 403 | login redirect |
@@ -76,8 +86,7 @@ Automated Flask test cases verify:
 ## TODO (ideas, split as you like)
 
 - CSRF protection (Flask-WTF) on POST forms before going live
-- Sign-up page (create user + wallet in one transaction)
-- Photo upload for new listings (now a URL field), edit/cancel a listing with no bids
+- Photo upload for new listings (now a URL field); edit an item in Items → New
 - Relist unsold items once at 80% of the opening price (staff button)
 - Owner dashboard: per-category opening-price recommendation, export to CSV
 - Behavior-at-scale section: `EXPLAIN (ANALYZE, BUFFERS)` on the browse, auction-history and dashboard queries, with and without indexes

@@ -13,15 +13,21 @@
     <div class="label">{{ a.brand or '' }} {{ '·' if a.brand }} {{ a.item_condition.replace('_', ' ') }}</div>
     <h1>{{ a.title }}</h1>
     <div class="panel">
-      <div class="head label">Status: {{ a.status }}{% if a.extension_count %} · extended ×{{ a.extension_count }}{% endif %}</div>
+      <div class="head label">Status: {{ {'open': 'live', 'sold': 'ended · won', 'unsold': 'ended · no bids', 'forfeited': 'ended · not collected'}.get(a.status, a.status) }}{% if a.extension_count %} · extended ×{{ a.extension_count }}{% endif %}</div>
       <div class="inner">
         <div class="kpis">
           <div class="kpi"><div class="label">{{ 'Current bid' if a.current_high_cents else 'Opening price' }}</div>
                <div class="v">{{ (a.current_high_cents or a.opening_cents)|money }}</div></div>
+          {% if a.status == 'scheduled' %}
+          <div class="kpi"><div class="label">Starts in</div><div class="v">{{ a.start_at|timeleft }}</div></div>
+          {% elif a.status == 'open' %}
           <div class="kpi"><div class="label">Time left</div>
                <div class="v timer {{ 'soon' if a.end_at|ending_soon }}">{{ a.end_at|timeleft }}</div></div>
+          {% endif %}
         </div>
-        <p class="label">Ends {{ a.end_at|local }} · {{ a.bid_count }} bids · {{ a.watchers }} watching</p>
+        {% if a.status == 'scheduled' %}<p class="label">Starts {{ a.start_at|local }} · ends {{ a.end_at|local }}</p>
+        {% elif a.status == 'cancelled' %}<p class="urgent"><strong>This auction was cancelled</strong> on {{ a.cancelled_at|local }}{% if current_user.is_authenticated and current_user.role in ('staff', 'owner') %}: {{ a.cancel_reason }}{% endif %}. Any money held for it has been released.</p>
+        {% else %}<p class="label">{{ 'Ends' if a.status == 'open' else 'Ended' }} {{ a.end_at|local }} · {{ a.bid_count }} bids · {{ a.watchers }} watching</p>{% endif %}
 
         {% if a.status == 'open' %}
           {% if current_user.is_authenticated and current_user.role == 'bidder' %}
@@ -32,12 +38,22 @@
               <button class="btn">Place bid</button>
             </form>
             <p class="label" style="margin-top:8px">Minimum {{ need|money }}. About {{ hold|money }} is held from your wallet while you lead. Bids can't be retracted.</p>
+            <p class="label">If the winner doesn't collect within 3 days, the next-highest bidder wins at their last bid and the deposit is taken from their wallet.</p>
             <form method="post" action="{{ url_for('bidder.watch', auction_id=a.auction_id) }}">
               <button class="btn ghost">{{ 'Watching ✓' if watching else 'Watch' }}</button>
             </form>
           {% elif not current_user.is_authenticated %}
             <a class="btn" href="{{ url_for('auth.login', next=request.path) }}">Sign in to bid</a>
           {% endif %}
+        {% endif %}
+
+        {% if can_cancel and current_user.is_authenticated and current_user.role in ('staff', 'owner') %}
+        <form method="post" action="{{ url_for('staff.cancel', auction_id=a.auction_id) }}"
+              style="display:flex;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--rule)">
+          <input name="reason" required maxlength="200" placeholder="Reason for cancelling (e.g. listed by mistake)">
+          <button class="btn ghost">Cancel auction</button>
+        </form>
+        <p class="label">Releases any money held for this auction, refunds forfeited deposits, and moves the item back to Items.</p>
         {% endif %}
       </div>
     </div>

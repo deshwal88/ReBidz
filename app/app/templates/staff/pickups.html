@@ -2,15 +2,16 @@
 {% block content %}
 <p class="label">{{ config.STORE_NAME }} / Pickup queue</p>
 <h1>Pickup queue.</h1>
+<p class="sub">No-show on a winner: the runner-up wins automatically and appears here. No-show on a runner-up: the item goes back to Items → Relist.</p>
 <form class="filters" method="get" style="grid-template-columns:1fr auto">
-  <label class="field"><span class="label">Pickup code (number after SRT-)</span><input name="code" value="{{ code }}"></label>
+  <label class="field"><span class="label">Pickup code (e.g. SRT-1234)</span><input name="code" value="{{ code }}"></label>
   <button class="btn">Find</button>
 </form>
 <table>
   <tr><th>Code</th><th>Item</th><th>Buyer</th><th class="num">Price</th><th class="num">Deposit</th><th class="num">To collect</th><th class="num">Due</th><th></th></tr>
   {% for r in rows %}
   <tr>
-    <td class="mono">SRT-{{ r.pickup_id }}</td><td>{{ r.title }}{% if r.offer_id %} <span class="label">(second chance)</span>{% endif %}</td>
+    <td class="mono">SRT-{{ r.pickup_id }}</td><td>{{ r.title }}{% if r.offer_id %} <span class="label">(runner-up: winner missed pickup)</span>{% endif %}</td>
     <td>{{ r.full_name }}<br><span class="label">{{ r.email }}</span></td>
     <td class="num">{{ r.final_cents|money }}</td><td class="num">{{ r.deposit_cents|money }}</td><td class="num">{{ r.to_collect|money }}</td>
     <td class="num {{ 'urgent' if r.overdue }}">{{ r.due_at|local }}{% if r.overdue %}<br>overdue{% endif %}</td>

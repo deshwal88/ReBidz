@@ -1,18 +1,29 @@
 """Auction rules, each as one all-or-nothing transaction.
 
   place_bid        lock the auction and the wallets, check the rules, move the hold, record the bid
-  close_expired    lazily close auctions whose end time has passed (Vercel has no background jobs)
-  complete_pickup  staff: buyer collected the item; take the deposit and the rest of the price
-  mark_no_show     staff: buyer did not come; forfeit the deposit, add a strike, offer the item to the runner-up
-  answer_offer     bidder: accept or decline a second-chance offer
+  close_expired    lazily open scheduled auctions and close ended ones (Vercel has no background jobs)
+  schedule_auction staff/owner: put a new or relist item up for auction (now or later)
+  complete_pickup  staff/owner: buyer collected the item; take the deposit and the rest; item is sold
+  mark_no_show     staff/owner: buyer did not come; forfeit the deposit, add a strike; the runner-up wins
+                   automatically (first no-show) or the item goes back to relist (second no-show)
+  cancel_auction   staff/owner: cancel a scheduled, live or not-yet-collected auction; release holds and
+                   refund forfeited deposits
+
+items.item_status is updated in the same transaction as every step, so it always matches the auctions.
 
 Money is in integer cents. Times come from the database clock (now()), never from Python.
 """
+import psycopg
+
 from ..db import get_conn
 
 SOFT_CLOSE_SECONDS = 120     # a bid in the last 2 minutes adds 2 minutes
 PICKUP_DAYS = 3
-OFFER_HOURS = 24
+MIN_OPENING_CENTS = 100
+MIN_DURATION_MIN = 60                 # auctions run 1 hour ...
+MAX_DURATION_MIN = 14 * 24 * 60       # ... to 14 days
+MAX_START_AHEAD_DAYS = 30
+STAFF_ROLES = ("staff", "owner")
 
 
 class BidError(Exception):
@@ -37,6 +48,18 @@ def hold_for(amount, no_show_count):
     """20% of the bid (40% for bidders who have missed a pickup), at least $2, never more than the bid."""
     pct = 0.40 if no_show_count >= 1 else 0.20
     return min(amount, max(200, round(amount * pct)))
+
+
+def round_price(cents):
+    """Round to the nearest 50 cents, at least $1."""
+    return max(MIN_OPENING_CENTS, int(round(cents / 50) * 50))
+
+
+def suggested_opening(item):
+    """New items: cost + 10%. Relist items: 80% of the last opening price."""
+    if item.get("last_opening"):
+        return round_price(item["last_opening"] * 0.8)
+    return round_price(item["cost_cents"] * 1.10)
 
 
 def min_next_bid(auction):
@@ -97,18 +120,21 @@ def place_bid(auction_id, user_id, amount):
 
 
 def close_expired(limit=50):
-    """Close open auctions whose end time has passed. Called at the start of pages that show auctions.
-    SKIP LOCKED: if another request is already closing an auction, leave it to that request."""
+    """Open scheduled auctions whose start time has come, and close open auctions whose end time has passed.
+    Called at the start of pages that show auctions. SKIP LOCKED: if another request is already closing an
+    auction, leave it to that request."""
     conn = get_conn()
     closed = 0
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute("""SELECT a.auction_id, a.end_at, a.current_high_cents, a.leader_id, a.bid_count, u.no_show_count
+        cur.execute("UPDATE auctions SET status = 'open' WHERE status = 'scheduled' AND start_at <= now()")
+        cur.execute("""SELECT a.auction_id, a.item_id, a.end_at, a.current_high_cents, a.leader_id, a.bid_count, u.no_show_count
                        FROM auctions a LEFT JOIN users u ON u.user_id = a.leader_id
                        WHERE a.status = 'open' AND a.end_at <= now()
                        ORDER BY a.end_at LIMIT %s FOR UPDATE OF a SKIP LOCKED""", (limit,))
         for a in cur.fetchall():
             if a["bid_count"] == 0:
                 cur.execute("UPDATE auctions SET status = 'unsold' WHERE auction_id = %s", (a["auction_id"],))
+                cur.execute("UPDATE items SET item_status = 'relist' WHERE item_id = %s", (a["item_id"],))
             else:
                 # The winner's hold becomes the deposit and stays held until pickup.
                 deposit = hold_for(a["current_high_cents"], a["no_show_count"])
@@ -117,16 +143,61 @@ def close_expired(limit=50):
                                VALUES (%s, %s, %s, %s, %s + make_interval(days => %s), 'awaiting')""",
                             (a["auction_id"], a["leader_id"], a["current_high_cents"], deposit, a["end_at"], PICKUP_DAYS))
                 cur.execute("UPDATE users SET win_count = win_count + 1 WHERE user_id = %s", (a["leader_id"],))
+                cur.execute("UPDATE items SET item_status = 'awaiting_pickup' WHERE item_id = %s", (a["item_id"],))
             closed += 1
-        # second-chance offers nobody answered in time
-        cur.execute("UPDATE second_chance_offers SET status = 'expired' WHERE status = 'pending' AND expires_at <= now()")
     return closed
 
 
+def schedule_auction(item_id, actor_id, opening_cents, duration_min, start_at=None):
+    """Put a 'new' or 'relist' item up for auction. start_at None = start now; otherwise a future
+    timezone-aware datetime (the auction is 'scheduled' and opens on its own at that time).
+    Three layers stop an item being in two auctions: the button is greyed out, this function locks the
+    item row and re-checks its status, and a unique index refuses a second active auction for the item."""
+    if opening_cents < MIN_OPENING_CENTS:
+        raise BidError("The opening price must be at least $1.00.")
+    if not MIN_DURATION_MIN <= duration_min <= MAX_DURATION_MIN:
+        raise BidError("Auctions run from 1 hour to 14 days.")
+    conn = get_conn()
+    try:
+        with conn.transaction(), conn.cursor() as cur:
+            require_user_role(cur, actor_id, *STAFF_ROLES)
+            cur.execute("SELECT item_id, item_status FROM items WHERE item_id = %s FOR UPDATE", (item_id,))
+            item = cur.fetchone()
+            if item is None:
+                raise BidError("This item does not exist.")
+            if item["item_status"] not in ("new", "relist"):
+                raise BidError("This item is already in an auction or sold, so it can't be scheduled.")
+            cur.execute("""SELECT coalesce(%s, now()) AS start_at,
+                                  coalesce(%s, now()) < now() - interval '5 minutes' AS in_past,
+                                  coalesce(%s, now()) > now() + make_interval(days => %s) AS too_far""",
+                        (start_at, start_at, start_at, MAX_START_AHEAD_DAYS))
+            t = cur.fetchone()
+            if t["in_past"]:
+                raise BidError("The start time is in the past.")
+            if t["too_far"]:
+                raise BidError(f"Auctions can be scheduled at most {MAX_START_AHEAD_DAYS} days ahead.")
+            cur.execute("SELECT auction_id FROM auctions WHERE item_id = %s AND status <> 'cancelled' "
+                        "ORDER BY start_at DESC LIMIT 1", (item_id,))
+            prev = cur.fetchone()
+            cur.execute("""INSERT INTO auctions (item_id, relist_of, opening_cents, min_increment_cents, start_at,
+                                                 original_end_at, end_at, status)
+                           VALUES (%s, %s, %s, %s, %s, %s + make_interval(mins => %s), %s + make_interval(mins => %s),
+                                   CASE WHEN %s <= now() THEN 'open' ELSE 'scheduled' END)
+                           RETURNING auction_id, status""",
+                        (item_id, prev["auction_id"] if prev else None, opening_cents, increment(opening_cents),
+                         t["start_at"], t["start_at"], duration_min, t["start_at"], duration_min, t["start_at"]))
+            new = cur.fetchone()
+            cur.execute("UPDATE items SET item_status = 'live' WHERE item_id = %s", (item_id,))
+            return new
+    except psycopg.errors.UniqueViolation:
+        raise BidError("This item is already in an auction.")
+
+
 def complete_pickup(pickup_id, staff_id):
+    """Buyer collected the item: take the deposit and the rest of the price; the item is sold."""
     conn = get_conn()
     with conn.transaction(), conn.cursor() as cur:
-        require_user_role(cur, staff_id, "staff")
+        require_user_role(cur, staff_id, *STAFF_ROLES)
         cur.execute("SELECT * FROM pickups WHERE pickup_id = %s FOR UPDATE", (pickup_id,))
         p = cur.fetchone()
         if p is None or p["status"] != "awaiting":
@@ -146,18 +217,42 @@ def complete_pickup(pickup_id, staff_id):
                     "updated_at = now() WHERE user_id = %s", (cash, p["final_cents"], p["deposit_cents"], p["buyer_id"]))
         cur.execute("UPDATE pickups SET status = 'picked_up', completed_at = now(), handled_by = %s WHERE pickup_id = %s",
                     (staff_id, pickup_id))
+        cur.execute("UPDATE items SET item_status = 'sold' FROM auctions a "
+                    "WHERE a.auction_id = %s AND items.item_id = a.item_id", (p["auction_id"],))
     return cash
 
 
 def mark_no_show(pickup_id, staff_id):
+    """Buyer did not come: forfeit the deposit and add a strike (3 strikes = suspended).
+    First no-show on an auction: the runner-up wins automatically at their last bid; their deposit is taken
+    from their wallet now and they have 3 days to collect.
+    Second no-show (or no runner-up, or the runner-up can't cover the deposit): the item goes back to relist.
+    Returns {"runner_up": {...} or None}."""
     conn = get_conn()
     with conn.transaction(), conn.cursor() as cur:
-        require_user_role(cur, staff_id, "staff")
+        require_user_role(cur, staff_id, *STAFF_ROLES)
         cur.execute("SELECT * FROM pickups WHERE pickup_id = %s FOR UPDATE", (pickup_id,))
         p = cur.fetchone()
         if p is None or p["status"] != "awaiting":
             raise BidError("This pickup is not waiting to be collected.")
-        cur.execute("SELECT 1 FROM wallets WHERE user_id = %s FOR UPDATE", (p["buyer_id"],))
+        cur.execute("SELECT item_id FROM auctions WHERE auction_id = %s FOR UPDATE", (p["auction_id"],))
+        item_id = cur.fetchone()["item_id"]
+
+        # Find the runner-up first (only on the first no-show), so both wallets can be locked in user_id order.
+        ru = None
+        if p["offer_id"] is None:
+            cur.execute("""SELECT b.user_id, max(b.amount_cents) AS amount, u.full_name
+                           FROM bids b JOIN users u USING (user_id)
+                           WHERE b.auction_id = %s AND b.user_id <> %s AND u.status = 'active' AND u.role = 'bidder'
+                           GROUP BY b.user_id, u.full_name ORDER BY amount DESC LIMIT 1""", (p["auction_id"], p["buyer_id"]))
+            ru = cur.fetchone()
+        ids = sorted({p["buyer_id"]} | ({ru["user_id"]} if ru else set()))
+        cur.execute("""SELECT w.user_id, w.balance_cents, w.held_cents, u.no_show_count
+                       FROM wallets w JOIN users u USING (user_id) WHERE w.user_id = ANY(%s)
+                       ORDER BY w.user_id FOR UPDATE OF w""", (ids,))
+        wallets = {r["user_id"]: r for r in cur.fetchall()}
+
+        # 1. The buyer who didn't come: forfeit, strike, maybe suspend.
         cur.execute("INSERT INTO wallet_ledger (user_id, auction_id, entry_type, amount_cents, created_at) "
                     "VALUES (%s, %s, 'forfeit', %s, now())", (p["buyer_id"], p["auction_id"], -p["deposit_cents"]))
         cur.execute("UPDATE wallets SET balance_cents = balance_cents - %s, held_cents = held_cents - %s, updated_at = now() "
@@ -167,46 +262,91 @@ def mark_no_show(pickup_id, staff_id):
         cur.execute("UPDATE users SET no_show_count = no_show_count + 1, "
                     "status = CASE WHEN no_show_count + 1 >= 3 THEN 'suspended' ELSE status END WHERE user_id = %s",
                     (p["buyer_id"],))
+
+        # 2. The runner-up wins automatically, if they can cover the deposit.
+        if ru:
+            w = wallets[ru["user_id"]]
+            deposit = hold_for(ru["amount"], w["no_show_count"])
+            if w["balance_cents"] - w["held_cents"] >= deposit:
+                cur.execute("UPDATE wallets SET held_cents = held_cents + %s, updated_at = now() WHERE user_id = %s",
+                            (deposit, ru["user_id"]))
+                cur.execute("""INSERT INTO second_chance_offers (auction_id, user_id, amount_cents, offered_at, expires_at, status)
+                               VALUES (%s, %s, %s, now(), now(), 'accepted') RETURNING offer_id""",
+                            (p["auction_id"], ru["user_id"], ru["amount"]))
+                offer_id = cur.fetchone()["offer_id"]
+                cur.execute("""INSERT INTO pickups (auction_id, buyer_id, offer_id, final_cents, deposit_cents, due_at, status)
+                               VALUES (%s, %s, %s, %s, %s, now() + make_interval(days => %s), 'awaiting')
+                               RETURNING pickup_id, due_at""",
+                            (p["auction_id"], ru["user_id"], offer_id, ru["amount"], deposit, PICKUP_DAYS))
+                new = cur.fetchone()
+                cur.execute("UPDATE users SET win_count = win_count + 1 WHERE user_id = %s", (ru["user_id"],))
+                return {"runner_up": {"name": ru["full_name"], "amount": ru["amount"], "deposit": deposit,
+                                      "pickup_id": new["pickup_id"], "due_at": new["due_at"]}}
+
+        # 3. Nobody left to buy it: back on the shelf.
         cur.execute("UPDATE auctions SET status = 'forfeited' WHERE auction_id = %s", (p["auction_id"],))
-        # Second chance: the runner-up's best bid (only once per auction, only active bidders).
-        cur.execute("""SELECT b.user_id, max(b.amount_cents) AS amount FROM bids b JOIN users u USING (user_id)
-                       WHERE b.auction_id = %s AND b.user_id <> %s AND u.status = 'active'
-                       GROUP BY b.user_id ORDER BY amount DESC LIMIT 1""", (p["auction_id"], p["buyer_id"]))
-        ru = cur.fetchone()
-        cur.execute("SELECT 1 FROM second_chance_offers WHERE auction_id = %s", (p["auction_id"],))
-        if ru and cur.fetchone() is None:
-            cur.execute("""INSERT INTO second_chance_offers (auction_id, user_id, amount_cents, offered_at, expires_at, status)
-                           VALUES (%s, %s, %s, now(), now() + make_interval(hours => %s), 'pending')""",
-                        (p["auction_id"], ru["user_id"], ru["amount"], OFFER_HOURS))
-            return True
-    return False
+        cur.execute("UPDATE items SET item_status = 'relist' WHERE item_id = %s", (item_id,))
+    return {"runner_up": None}
 
 
-def answer_offer(offer_id, user_id, accept):
+def cancel_auction(auction_id, actor_id, reason):
+    """Cancel a scheduled, live, or won-but-not-collected auction (e.g. listed by mistake, item damaged).
+      open:   the leader's hold is released (it was only reserved, never taken)
+      sold:   the waiting buyer's deposit hold is released and their pickup cancelled; any deposit already
+              forfeited by an earlier no-show on this auction is refunded into that wallet
+    Collected auctions can't be cancelled. The item goes back to 'new' (first auction) or 'relist'.
+    Returns {"released": cents, "refunded": cents}."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise BidError("Give a reason for cancelling.")
     conn = get_conn()
     with conn.transaction(), conn.cursor() as cur:
-        require_user_role(cur, user_id, "bidder")
-        cur.execute("SELECT * FROM second_chance_offers WHERE offer_id = %s AND user_id = %s FOR UPDATE", (offer_id, user_id))
-        o = cur.fetchone()
-        if o is None:
-            raise BidError("Offer not found.")
-        cur.execute("SELECT now() >= %s AS expired", (o["expires_at"],))
-        if o["status"] != "pending" or cur.fetchone()["expired"]:
-            raise BidError("This offer is no longer open.")
-        if not accept:
-            cur.execute("UPDATE second_chance_offers SET status = 'declined' WHERE offer_id = %s", (offer_id,))
-            return None
-        cur.execute("SELECT w.balance_cents, w.held_cents, u.no_show_count FROM wallets w JOIN users u USING (user_id) "
-                    "WHERE w.user_id = %s FOR UPDATE OF w", (user_id,))
-        w = cur.fetchone()
-        deposit = hold_for(o["amount_cents"], w["no_show_count"])
-        if w["balance_cents"] - w["held_cents"] < deposit:
-            raise BidError(f"Accepting holds a ${deposit / 100:,.2f} deposit. Top up your wallet first.")
-        cur.execute("UPDATE wallets SET held_cents = held_cents + %s, updated_at = now() WHERE user_id = %s", (deposit, user_id))
-        cur.execute("UPDATE second_chance_offers SET status = 'accepted' WHERE offer_id = %s", (offer_id,))
-        cur.execute("""INSERT INTO pickups (auction_id, buyer_id, offer_id, final_cents, deposit_cents, due_at, status)
-                       VALUES (%s, %s, %s, %s, %s, now() + make_interval(days => %s), 'awaiting')""",
-                    (o["auction_id"], user_id, offer_id, o["amount_cents"], deposit, PICKUP_DAYS))
-        cur.execute("UPDATE auctions SET status = 'sold' WHERE auction_id = %s", (o["auction_id"],))
-        cur.execute("UPDATE users SET win_count = win_count + 1 WHERE user_id = %s", (user_id,))
-        return deposit
+        require_user_role(cur, actor_id, *STAFF_ROLES)
+        # Same lock a bid takes, so no bid can slip in while we cancel.
+        cur.execute("SELECT * FROM auctions WHERE auction_id = %s FOR UPDATE", (auction_id,))
+        a = cur.fetchone()
+        if a is None:
+            raise BidError("This auction does not exist.")
+        if a["status"] not in ("scheduled", "open", "sold"):
+            raise BidError(f"This auction is already {a['status']}; there is nothing to cancel.")
+        cur.execute("SELECT * FROM pickups WHERE auction_id = %s ORDER BY pickup_id FOR UPDATE", (auction_id,))
+        pickups = cur.fetchall()
+        if any(p["status"] == "picked_up" for p in pickups):
+            raise BidError("This item was already collected and paid for, so the auction can't be cancelled.")
+
+        affected = {p["buyer_id"] for p in pickups if p["status"] in ("awaiting", "no_show")}
+        if a["status"] == "open" and a["leader_id"] is not None:
+            affected.add(a["leader_id"])
+        wallets = {}
+        if affected:
+            cur.execute("""SELECT w.user_id, u.no_show_count FROM wallets w JOIN users u USING (user_id)
+                           WHERE w.user_id = ANY(%s) ORDER BY w.user_id FOR UPDATE OF w""", (sorted(affected),))
+            wallets = {r["user_id"]: r for r in cur.fetchall()}
+
+        released = refunded = 0
+        if a["status"] == "open" and a["leader_id"] is not None:
+            hold = hold_for(a["current_high_cents"], wallets[a["leader_id"]]["no_show_count"])
+            cur.execute("UPDATE wallets SET held_cents = GREATEST(held_cents - %s, 0), updated_at = now() WHERE user_id = %s",
+                        (hold, a["leader_id"]))
+            released += hold
+        for p in pickups:
+            if p["status"] == "awaiting":                 # deposit was only held: release it
+                cur.execute("UPDATE wallets SET held_cents = held_cents - %s, updated_at = now() WHERE user_id = %s",
+                            (p["deposit_cents"], p["buyer_id"]))
+                cur.execute("UPDATE pickups SET status = 'cancelled', completed_at = now(), handled_by = %s "
+                            "WHERE pickup_id = %s", (actor_id, p["pickup_id"]))
+                released += p["deposit_cents"]
+            elif p["status"] == "no_show":                # deposit was taken: give it back (the strike stays)
+                cur.execute("UPDATE wallets SET balance_cents = balance_cents + %s, updated_at = now() WHERE user_id = %s",
+                            (p["deposit_cents"], p["buyer_id"]))
+                cur.execute("INSERT INTO wallet_ledger (user_id, auction_id, entry_type, amount_cents, created_at) "
+                            "VALUES (%s, %s, 'refund', %s, now())", (p["buyer_id"], auction_id, p["deposit_cents"]))
+                refunded += p["deposit_cents"]
+
+        cur.execute("""UPDATE auctions SET status = 'cancelled', cancelled_at = now(), cancelled_by = %s, cancel_reason = %s
+                       WHERE auction_id = %s""", (actor_id, reason, auction_id))
+        cur.execute("""UPDATE items SET item_status = CASE WHEN EXISTS (
+                           SELECT 1 FROM auctions x WHERE x.item_id = %s AND x.auction_id <> %s AND x.status <> 'cancelled')
+                         THEN 'relist' ELSE 'new' END
+                       WHERE item_id = %s""", (a["item_id"], auction_id, a["item_id"]))
+    return {"released": released, "refunded": refunded}

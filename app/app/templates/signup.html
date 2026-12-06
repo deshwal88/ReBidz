@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<div style="max-width:640px">
+  <p class="label">{{ config.STORE_NAME }} / Sign up</p>
+  <h1>Create your account.</h1>
+  <p class="sub">Bid on one-of-a-kind finds and pick them up in store in New Brunswick. You must be 18 or older.</p>
+  <form method="post" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px" autocomplete="on">
+    <label class="field" style="grid-column:span 2"><span class="label">Full name</span>
+      <input name="full_name" required maxlength="80" value="{{ form.full_name or '' }}" autocomplete="name"></label>
+    <label class="field"><span class="label">Username</span>
+      <input name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" value="{{ form.username or '' }}" autocomplete="username">
+      <span class="label">3–20 letters, numbers or _</span></label>
+    <label class="field"><span class="label">Date of birth</span>
+      <input name="date_of_birth" type="date" required value="{{ form.date_of_birth or '' }}" autocomplete="bday"></label>
+    <label class="field" style="grid-column:span 2"><span class="label">Email</span>
+      <input name="email" type="email" required maxlength="254" value="{{ form.email or '' }}" autocomplete="email"></label>
+    <label class="field"><span class="label">Password</span>
+      <input name="password" type="password" required minlength="8" autocomplete="new-password">
+      <span class="label">At least 8 characters</span></label>
+    <label class="field"><span class="label">Confirm password</span>
+      <input name="confirm" type="password" required minlength="8" autocomplete="new-password"></label>
+
+    <div style="grid-column:span 2;border-top:1px solid var(--ink);padding-top:12px">
+      <span class="label">Payment card · demo only: no real charges, any numbers work. We keep only the last 4 digits.</span></div>
+    <label class="field" style="grid-column:span 2"><span class="label">Card number</span>
+      <input name="card_number" required inputmode="numeric" placeholder="1234 5678 9012 3456" autocomplete="off"></label>
+    <label class="field"><span class="label">Expiry (MM/YY)</span>
+      <input name="card_exp" required placeholder="08/29" pattern="(0[1-9]|1[0-2])/[0-9]{2}" value="{{ form.card_exp or '' }}" autocomplete="off"></label>
+    <label class="field"><span class="label">CVV</span>
+      <input name="card_cvv" required inputmode="numeric" pattern="[0-9]{3,4}" autocomplete="off"></label>
+    <div><button class="btn">Create account</button></div>
+  </form>
+  <p style="margin-top:20px">Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a></p>
+</div>
+{% endblock %}

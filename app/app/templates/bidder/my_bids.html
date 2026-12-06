@@ -7,7 +7,12 @@
   {% for r in rows %}
   <tr>
     <td><a href="{{ url_for('bidder.auction', auction_id=r.auction_id) }}">{{ r.title }}</a></td>
-    <td>{% if r.status == 'open' %}{{ 'Leading' if r.leading else 'Outbid' }}{% elif r.leading %}Won{% else %}Lost{% endif %}</td>
+    <td>{% if r.status == 'open' %}{{ 'Leading' if r.leading else 'Outbid' }}
+        {% elif r.status == 'cancelled' %}Cancelled
+        {% elif r.my_pickup == 'picked_up' %}Won · collected
+        {% elif r.my_pickup == 'awaiting' %}<strong>Won · pick up</strong>
+        {% elif r.my_pickup == 'no_show' %}Won · missed pickup
+        {% else %}Lost{% endif %}</td>
     <td class="num">{{ r.my_max|money }}</td><td class="num">{{ r.current_high_cents|money }}</td>
     <td class="num">{{ r.end_at|local }}</td>
   </tr>

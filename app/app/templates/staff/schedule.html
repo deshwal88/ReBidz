@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="label"><a href="{{ url_for('staff.items', tab=item.item_status) }}">Items</a> / Schedule</p>
+<h1>Schedule an auction.</h1>
+<p class="sub">{{ item.title }}{% if item.brand %} · {{ item.brand }}{% endif %} · {{ item.category }} ·
+  <span class="tag {{ item.item_status }}">{{ item.item_status }}</span></p>
+
+<form method="post" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:720px">
+  <label class="field"><span class="label">Opening price ($)</span>
+    <input name="opening" type="number" step="0.01" min="1" required value="{{ form.opening or '%.2f'|format(item.suggested / 100) }}">
+    <span class="label">{% if item.last_opening %}Suggested: 80% of the last opening ({{ item.last_opening|money }}){% else %}Suggested: cost ({{ item.cost_cents|money }}) + 10%{% endif %}</span></label>
+  <div class="field"><span class="label">Auction length</span>
+    <div style="display:flex;gap:8px">
+      <input name="length" type="number" step="1" min="1" required value="{{ form.length or 7 }}" style="flex:1">
+      <select name="unit" style="flex:1">
+        <option value="days" {{ 'selected' if form.unit != 'hours' }}>days</option>
+        <option value="hours" {{ 'selected' if form.unit == 'hours' }}>hours</option>
+      </select>
+    </div>
+    <span class="label">1 hour to 14 days</span></div>
+  <div class="field" style="grid-column:span 2"><span class="label">Start</span>
+    <label><input type="radio" name="start" value="now" style="width:auto" {{ 'checked' if form.start != 'later' }}> Now</label>
+    <label><input type="radio" name="start" value="later" style="width:auto" {{ 'checked' if form.start == 'later' }}> Later:</label>
+    <input name="start_at" type="datetime-local" value="{{ form.start_at or '' }}" style="max-width:280px">
+    <span class="label">New Brunswick time. A scheduled auction opens by itself; bidders see it once it starts.</span></div>
+  <div><button class="btn">Schedule auction</button>
+       <a class="btn ghost" href="{{ url_for('staff.items', tab=item.item_status) }}">Back</a></div>
+</form>
+{% endblock %}

@@ -13,13 +13,15 @@
   <div class="wrap">
     <a class="brand" href="{{ url_for('bidder.browse') }}">{{ config.STORE_NAME }}</a>
     <nav>
-      <a href="{{ url_for('bidder.browse') }}" class="{{ 'on' if request.endpoint == 'bidder.browse' }}">Browse</a>
+      {% set staffish = current_user.is_authenticated and current_user.role in ('staff', 'owner') %}
+      <a href="{{ url_for('bidder.browse') }}" class="{{ 'on' if request.endpoint == 'bidder.browse' }}">{{ 'Live auctions' if staffish else 'Browse' }}</a>
       {% if current_user.is_authenticated and current_user.role == 'bidder' %}
         <a href="{{ url_for('bidder.my_bids') }}" class="{{ 'on' if request.endpoint == 'bidder.my_bids' }}">My bids</a>
         <a href="{{ url_for('bidder.wins') }}" class="{{ 'on' if request.endpoint == 'bidder.wins' }}">Wins &amp; pickups</a>
         <a href="{{ url_for('bidder.wallet') }}" class="{{ 'on' if request.endpoint == 'bidder.wallet' }}">Wallet</a>
       {% endif %}
       {% if current_user.is_authenticated and current_user.role in ('staff', 'owner') %}
+        <a href="{{ url_for('staff.items') }}" class="{{ 'on' if request.endpoint in ('staff.items', 'staff.schedule') }}">Items</a>
         <a href="{{ url_for('staff.pickups') }}" class="{{ 'on' if request.endpoint == 'staff.pickups' }}">Pickup queue</a>
         <a href="{{ url_for('staff.new_listing') }}" class="{{ 'on' if request.endpoint == 'staff.new_listing' }}">New listing</a>
       {% endif %}
@@ -32,6 +34,7 @@
       <a class="btn ghost" href="{{ url_for('auth.logout') }}">Sign out</a>
     {% else %}
       <a class="btn ghost" href="{{ url_for('auth.login') }}">Sign in</a>
+      <a class="btn" href="{{ url_for('auth.signup') }}">Sign up</a>
     {% endif %}
   </div>
 </header>
