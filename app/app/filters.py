@@ -26,6 +26,11 @@ def register_filters(app):
         return "—" if ts is None else ts.astimezone(ZoneInfo("America/New_York")).strftime(fmt)
 
     @app.template_global()
+    def server_now():
+        """The server's current time, so page countdowns follow the server clock, not the visitor's."""
+        return datetime.now(timezone.utc).isoformat()
+
+    @app.template_global()
     def photo(item):
         """The item's photo, or the grey placeholder when it has none."""
         url = item.get("photo_url")

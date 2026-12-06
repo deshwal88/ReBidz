@@ -1,10 +1,44 @@
 {% extends "base.html" %}
-{% block title %}{{ a.title }} · {{ config.STORE_NAME }}{% endblock %}
+{% block title %}{{ a.title }} · {{ config.STORE_NAME }}{% if a.status in ('open', 'scheduled') %}
+<script>
+/* Every 10 s: pick up new bids, a soft-close extension, or a status change, without reloading. */
+(function () {
+  var url = "{{ url_for('bidder.auction_status', auction_id=a.auction_id) }}";
+  var seen = {status: "{{ a.status }}", leading: {{ 'true' if current_user.is_authenticated and a.leader_id == current_user.id else 'false' }},
+              bids: {{ a.bid_count }}, end: "{{ a.end_at.isoformat() }}"};
+  var input = document.getElementById("bid-amount");
+  function set(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
+  function poll() {
+    fetch(url, {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (s) {
+      var typing = input && document.activeElement === input;
+      // status changed (ended / cancelled / opened) or someone took or lost the lead: show the full page again
+      if (s.status !== seen.status || s.leading !== seen.leading) { if (!typing) location.reload(); return; }
+      if (s.bids !== seen.bids) {
+        set("current", s.current); set("current-label", s.current_label); set("bid-count", s.bid_count);
+        set("need", s.need); set("hold", s.hold);
+        document.getElementById("bid-history").innerHTML = s.history_html;
+        if (input && !typing) { input.min = (s.need_cents / 100).toFixed(2); input.value = input.min; }
+        seen.bids = s.bids;
+      }
+      if (s.end_at !== seen.end) {                 // soft close pushed the end time back
+        var t = document.getElementById("end-timer"); if (t) t.dataset.end = s.end_at;
+        seen.end = s.end_at;
+      }
+      set("watchers", s.watchers);
+      window.ReBidzClock && window.ReBidzClock.sync(s.server_now);
+    }).catch(function () {});
+  }
+  setInterval(poll, 10000);
+  document.addEventListener("rebidz:ended", poll);   // a timer just hit zero: ask the server right away
+})();
+</script>
+{% endif %}
+{% endblock %}
 {% block content %}
 <p class="label"><a href="{{ url_for('bidder.browse') }}">Live auctions</a> / {{ a.category }}</p>
 <div class="split">
   <div>
-    <img src="{{ photo(a) }}" alt="{{ a.title }}">
+    <img src="{{ photo(a) }}" alt="{{ a.title }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='placeholder.svg') }}'">
     <h2>Description</h2>
     <p>{{ a.description }}</p>
     <p class="label">Pickup: in store, New Brunswick · within 3 days of winning</p>
@@ -16,28 +50,28 @@
       <div class="head label">Status: {{ {'open': 'live', 'sold': 'ended · won', 'unsold': 'ended · no bids', 'forfeited': 'ended · not collected'}.get(a.status, a.status) }}{% if a.extension_count %} · extended ×{{ a.extension_count }}{% endif %}</div>
       <div class="inner">
         <div class="kpis">
-          <div class="kpi"><div class="label">{{ 'Current bid' if a.current_high_cents else 'Opening price' }}</div>
-               <div class="v">{{ (a.current_high_cents or a.opening_cents)|money }}</div></div>
+          <div class="kpi"><div class="label" id="current-label">{{ 'Current bid' if a.current_high_cents else 'Opening price' }}</div>
+               <div class="v" id="current">{{ (a.current_high_cents or a.opening_cents)|money }}</div></div>
           {% if a.status == 'scheduled' %}
-          <div class="kpi"><div class="label">Starts in</div><div class="v">{{ a.start_at|timeleft }}</div></div>
+          <div class="kpi"><div class="label">Starts in</div><div class="v timer" data-end="{{ a.start_at.isoformat() }}" data-reload>{{ a.start_at|timeleft }}</div></div>
           {% elif a.status == 'open' %}
           <div class="kpi"><div class="label">Time left</div>
-               <div class="v timer {{ 'soon' if a.end_at|ending_soon }}">{{ a.end_at|timeleft }}</div></div>
+               <div class="v timer {{ 'soon' if a.end_at|ending_soon }}" id="end-timer" data-end="{{ a.end_at.isoformat() }}">{{ a.end_at|timeleft }}</div></div>
           {% endif %}
         </div>
         {% if a.status == 'scheduled' %}<p class="label">Starts {{ a.start_at|local }} · ends {{ a.end_at|local }}</p>
         {% elif a.status == 'cancelled' %}<p class="urgent"><strong>This auction was cancelled</strong> on {{ a.cancelled_at|local }}{% if current_user.is_authenticated and current_user.role in ('staff', 'owner') %}: {{ a.cancel_reason }}{% endif %}. Any money held for it has been released.</p>
-        {% else %}<p class="label">{{ 'Ends' if a.status == 'open' else 'Ended' }} {{ a.end_at|local }} · {{ a.bid_count }} bids · {{ a.watchers }} watching</p>{% endif %}
+        {% else %}<p class="label">{{ 'Ends' if a.status == 'open' else 'Ended' }} <span id="ends-at">{{ a.end_at|local }}</span> · <span id="bid-count">{{ a.bid_count }}</span> bids · <span id="watchers">{{ a.watchers }}</span> watching</p>{% endif %}
 
         {% if a.status == 'open' %}
           {% if current_user.is_authenticated and current_user.role == 'bidder' %}
             {% if a.leader_id == current_user.id %}<p><strong>You're the highest bidder.</strong></p>
             {% elif history and history|selectattr('mine')|list %}<p class="urgent"><strong>You've been outbid.</strong></p>{% endif %}
             <form method="post" action="{{ url_for('bidder.bid', auction_id=a.auction_id) }}" style="display:flex;gap:10px">
-              <input name="amount" type="number" step="0.01" min="{{ '%.2f'|format(need / 100) }}" value="{{ '%.2f'|format(need / 100) }}" required>
+              <input name="amount" id="bid-amount" type="number" step="0.01" min="{{ '%.2f'|format(need / 100) }}" value="{{ '%.2f'|format(need / 100) }}" required>
               <button class="btn">Place bid</button>
             </form>
-            <p class="label" style="margin-top:8px">Minimum {{ need|money }}. About {{ hold|money }} is held from your wallet while you lead. Bids can't be retracted.</p>
+            <p class="label" style="margin-top:8px">Minimum <span id="need">{{ need|money }}</span>. About <span id="hold">{{ hold|money }}</span> is held from your wallet while you lead. Bids can't be retracted.</p>
             <p class="label">If the winner doesn't collect within 3 days, the next-highest bidder wins at their last bid and the deposit is taken from their wallet.</p>
             <form method="post" action="{{ url_for('bidder.watch', auction_id=a.auction_id) }}">
               <button class="btn ghost">{{ 'Watching ✓' if watching else 'Watch' }}</button>
@@ -47,6 +81,14 @@
           {% endif %}
         {% endif %}
 
+        {% if a.status == 'open' and current_user.is_authenticated and current_user.role == 'owner' %}
+        <form method="post" action="{{ url_for('owner.end_auction', auction_id=a.auction_id) }}"
+              onsubmit="return confirm('End this auction now? The leading bidder wins and the pickup goes into the queue.');"
+              style="margin-top:20px;padding-top:16px;border-top:1px solid var(--rule)">
+          <button class="btn">End auction now</button>
+          <span class="label" style="margin-left:8px">Owner only · the leading bidder wins, as if time ran out</span>
+        </form>
+        {% endif %}
         {% if can_cancel and current_user.is_authenticated and current_user.role in ('staff', 'owner') %}
         <form method="post" action="{{ url_for('staff.cancel', auction_id=a.auction_id) }}"
               style="display:flex;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--rule)">
@@ -59,13 +101,41 @@
     </div>
 
     <h2>Bid history</h2>
-    <table>
-      <tr><th>Bidder</th><th class="num">Amount</th><th class="num">Time</th></tr>
-      {% for b in history %}
-      <tr><td>{{ 'You' if b.mine else 'Bidder ' ~ b.bidder_no }}</td><td class="num">{{ b.amount_cents|money }}</td>
-          <td class="num">{{ b.placed_at|local('%b %d %I:%M:%S %p') }}</td></tr>
-      {% else %}<tr><td colspan="3">No bids yet.</td></tr>{% endfor %}
-    </table>
+    <table id="bid-history">{% include "bidder/_bid_history.html" %}</table>
   </div>
 </div>
+{% if a.status in ('open', 'scheduled') %}
+<script>
+/* Every 10 s: pick up new bids, a soft-close extension, or a status change, without reloading. */
+(function () {
+  var url = "{{ url_for('bidder.auction_status', auction_id=a.auction_id) }}";
+  var seen = {status: "{{ a.status }}", leading: {{ 'true' if current_user.is_authenticated and a.leader_id == current_user.id else 'false' }},
+              bids: {{ a.bid_count }}, end: "{{ a.end_at.isoformat() }}"};
+  var input = document.getElementById("bid-amount");
+  function set(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
+  function poll() {
+    fetch(url, {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (s) {
+      var typing = input && document.activeElement === input;
+      // status changed (ended / cancelled / opened) or someone took or lost the lead: show the full page again
+      if (s.status !== seen.status || s.leading !== seen.leading) { if (!typing) location.reload(); return; }
+      if (s.bids !== seen.bids) {
+        set("current", s.current); set("current-label", s.current_label); set("bid-count", s.bid_count);
+        set("need", s.need); set("hold", s.hold);
+        document.getElementById("bid-history").innerHTML = s.history_html;
+        if (input && !typing) { input.min = (s.need_cents / 100).toFixed(2); input.value = input.min; }
+        seen.bids = s.bids;
+      }
+      if (s.end_at !== seen.end) {                 // soft close pushed the end time back
+        var t = document.getElementById("end-timer"); if (t) t.dataset.end = s.end_at;
+        seen.end = s.end_at;
+      }
+      set("watchers", s.watchers);
+      window.ReBidzClock && window.ReBidzClock.sync(s.server_now);
+    }).catch(function () {});
+  }
+  setInterval(poll, 10000);
+  document.addEventListener("rebidz:ended", poll);   // a timer just hit zero: ask the server right away
+})();
+</script>
+{% endif %}
 {% endblock %}

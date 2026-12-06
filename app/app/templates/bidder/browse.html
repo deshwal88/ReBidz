@@ -16,7 +16,7 @@
 <div class="grid">
   {% for a in auctions %}
   <a class="card" href="{{ url_for('bidder.auction', auction_id=a.auction_id) }}">
-    <img src="{{ photo(a) }}" alt="{{ a.title }}">
+    <img src="{{ photo(a) }}" alt="{{ a.title }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='placeholder.svg') }}'">
     <div class="body">
       <div class="label">{{ a.brand or a.category }} · {{ a.item_condition.replace('_', ' ') }}</div>
       <div class="title">{{ a.title }}</div>
@@ -24,7 +24,7 @@
       <div class="row">
         <div><div class="label">{{ 'Current' if a.current_high_cents else 'Opening' }}</div>
              <div class="price">{{ (a.current_high_cents or a.opening_cents)|money }}</div></div>
-        <div class="timer {{ 'soon' if a.end_at|ending_soon }}">{{ a.end_at|timeleft }} left</div>
+        <div class="timer {{ 'soon' if a.end_at|ending_soon }}"><span data-end="{{ a.end_at.isoformat() }}">{{ a.end_at|timeleft }}</span> left</div>
       </div>
     </div>
   </a>

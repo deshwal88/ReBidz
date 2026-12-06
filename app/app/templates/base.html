@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
   <title>{% block title %}{{ config.STORE_NAME }}{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body>
+<body data-server-now="{{ server_now() }}">
 <header class="top">
   <div class="wrap">
     <a class="brand" href="{{ url_for('bidder.browse') }}">{{ config.STORE_NAME }}</a>
@@ -44,5 +45,36 @@
   {% endfor %}
   {% block content %}{% endblock %}
 </main>
+<script>
+/* Live countdowns. Each timer has data-end (ISO time). The page is told the server's time when it loads,
+   so the countdown follows the server clock even if this computer's clock is off. */
+(function () {
+  var offset = 0;                                   // server time minus this computer's time, in ms
+  function sync(iso) { var t = Date.parse(iso); if (!isNaN(t)) offset = t - Date.now(); }
+  sync(document.body.dataset.serverNow);
+  window.ReBidzClock = {sync: sync};
+  function fmt(secs) {
+    if (secs <= 0) return "ended";
+    var d = Math.floor(secs / 86400), h = Math.floor(secs % 86400 / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60;
+    return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m " + s + "s";
+  }
+  function tick() {
+    var now = Date.now() + offset;
+    document.querySelectorAll("[data-end]").forEach(function (el) {
+      var secs = Math.floor((Date.parse(el.dataset.end) - now) / 1000);
+      el.textContent = fmt(secs);
+      var box = el.classList.contains("timer") ? el : el.closest(".timer");
+      if (box) box.classList.toggle("soon", secs > 0 && secs < 1800);
+      if (secs <= 0 && !el.dataset.done) {
+        el.dataset.done = "1";
+        if (el.hasAttribute("data-reload")) setTimeout(function () { location.reload(); }, 1500);
+        else document.dispatchEvent(new Event("rebidz:ended"));
+      }
+      if (secs > 0) delete el.dataset.done;          // extended by a late bid: count again
+    });
+  }
+  tick(); setInterval(tick, 1000);
+})();
+</script>
 </body>
 </html>

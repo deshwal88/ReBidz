@@ -1,9 +1,11 @@
 """Owner dashboard: bidding history turned into pricing decisions.
 These are the queries to time with EXPLAIN (ANALYZE, BUFFERS) for the behavior-at-scale section."""
-from flask import Blueprint, render_template
+from flask import Blueprint, flash, redirect, render_template, url_for
+from flask_login import current_user
 
 from ..auth import role_required
 from ..db import query
+from ..services.auctions import BidError, end_auction_now
 
 bp = Blueprint("owner", __name__)
 
@@ -51,3 +53,20 @@ def dashboard():
     top = max((max(row) for row in grid), default=0) or 1
     return render_template("owner/dashboard.html", kpi=kpi, pk=pk, underpriced=underpriced, pricing=pricing,
                            grid=grid, top=top)
+
+
+@bp.route("/auctions/<int:auction_id>/end", methods=["POST"])
+@role_required("owner")
+def end_auction(auction_id):
+    """End a live auction now: the leading bidder wins and the pickup goes into the queue."""
+    try:
+        r = end_auction_now(auction_id, current_user.id)
+        if r["winner"]:
+            flash(f"Auction ended. {r['winner']} wins at ${r['amount'] / 100:,.2f}; pickup SRT-{r['pickup_id']} "
+                  f"is in the pickup queue (due {r['due_at']:%b %d}).", "ok")
+        else:
+            flash("Auction ended with no bids; the item is back in Items → Relist.", "ok")
+    except BidError as e:
+        flash(str(e), "error")
+    return redirect(url_for("bidder.auction", auction_id=auction_id))
+

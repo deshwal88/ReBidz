@@ -36,8 +36,8 @@ app/
   routes/staff.py      /staff/items (new/relist/scheduled/sold)  /staff/items/<id>/schedule  /staff/listings/new
                        /staff/pickups  /staff/auctions/<id>/cancel   (staff + owner)
   routes/owner.py      /owner/   dashboard queries
-  templates/           Jinja pages, black-and-white mockup style
-  static/              style.css, placeholder.svg, items/ (showcase photos go here)
+  templates/           Jinja pages; Material-style dark theme (navy, blue #213F84, beige #F1EAD2) in static/css/style.css
+  static/              css/style.css, img/thrift-pattern.svg (background watermark), placeholder.svg, items/ (showcase photos go here)
 main.py                Vercel Flask entry point
 run.py                 local entry point
 ```
@@ -57,7 +57,10 @@ run.py                 local entry point
 | `items.item_status` (new / live / awaiting_pickup / relist / sold) changes in the same transaction as each step | every service function |
 | Collected: deposit captured, rest charged, item `sold` | `complete_pickup` |
 | No-show: deposit forfeited, strike (3 = suspended). 1st no-show: runner-up wins automatically, deposit taken from their wallet, 3 days to collect. 2nd no-show (or no runner-up / can't cover deposit): item back to `relist` | `mark_no_show` |
+| End auction now (owner only): the leading bidder wins as if time ran out; pickup goes into the queue | `end_auction_now`, `settle_closed` |
 | Cancel (staff/owner, reason required): leader hold or pickup deposit released, forfeited deposits refunded; collected auctions can't be cancelled | `cancel_auction` |
+| Bid history: bidders anonymous to each other ("Bidder 3" / "You"); staff and owner see name + username | `auction_state` in `routes/bidder.py` |
+| Live countdowns tick every second on the server's clock (offset sent with the page); the auction page asks `/auction/<id>/status` every 10 s for new bids, extensions and status changes | `base.html`, `auction.html`, `auction_status` |
 | Sign-up: unique username and email ignoring case (unique indexes), 18+, password hashed, demo card keeps only brand/last 4/expiry; user + wallet in one transaction | `signup`, `validate_signup` |
 
 Database time (`now()`) is used for all deadlines, never the web server's clock.

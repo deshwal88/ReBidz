@@ -2,6 +2,7 @@
 
   place_bid        lock the auction and the wallets, check the rules, move the hold, record the bid
   close_expired    lazily open scheduled auctions and close ended ones (Vercel has no background jobs)
+  end_auction_now  owner: end a live auction early; the leading bidder wins as if time ran out
   schedule_auction staff/owner: put a new or relist item up for auction (now or later)
   complete_pickup  staff/owner: buyer collected the item; take the deposit and the rest; item is sold
   mark_no_show     staff/owner: buyer did not come; forfeit the deposit, add a strike; the runner-up wins
@@ -132,20 +133,57 @@ def close_expired(limit=50):
                        WHERE a.status = 'open' AND a.end_at <= now()
                        ORDER BY a.end_at LIMIT %s FOR UPDATE OF a SKIP LOCKED""", (limit,))
         for a in cur.fetchall():
-            if a["bid_count"] == 0:
-                cur.execute("UPDATE auctions SET status = 'unsold' WHERE auction_id = %s", (a["auction_id"],))
-                cur.execute("UPDATE items SET item_status = 'relist' WHERE item_id = %s", (a["item_id"],))
-            else:
-                # The winner's hold becomes the deposit and stays held until pickup.
-                deposit = hold_for(a["current_high_cents"], a["no_show_count"])
-                cur.execute("UPDATE auctions SET status = 'sold' WHERE auction_id = %s", (a["auction_id"],))
-                cur.execute("""INSERT INTO pickups (auction_id, buyer_id, final_cents, deposit_cents, due_at, status)
-                               VALUES (%s, %s, %s, %s, %s + make_interval(days => %s), 'awaiting')""",
-                            (a["auction_id"], a["leader_id"], a["current_high_cents"], deposit, a["end_at"], PICKUP_DAYS))
-                cur.execute("UPDATE users SET win_count = win_count + 1 WHERE user_id = %s", (a["leader_id"],))
-                cur.execute("UPDATE items SET item_status = 'awaiting_pickup' WHERE item_id = %s", (a["item_id"],))
+            settle_closed(cur, a)
             closed += 1
     return closed
+
+
+def settle_closed(cur, a):
+    """An auction just ended (a row locked FOR UPDATE, with the leader's no_show_count).
+    No bids: unsold, item back to relist. Otherwise: sold, the leader's hold becomes the pickup deposit,
+    and a pickup due 3 days after the end goes into the staff queue. Returns the new pickup, or None."""
+    if a["bid_count"] == 0:
+        cur.execute("UPDATE auctions SET status = 'unsold' WHERE auction_id = %s", (a["auction_id"],))
+        cur.execute("UPDATE items SET item_status = 'relist' WHERE item_id = %s", (a["item_id"],))
+        return None
+    deposit = hold_for(a["current_high_cents"], a["no_show_count"])
+    cur.execute("UPDATE auctions SET status = 'sold' WHERE auction_id = %s", (a["auction_id"],))
+    cur.execute("""INSERT INTO pickups (auction_id, buyer_id, final_cents, deposit_cents, due_at, status)
+                   VALUES (%s, %s, %s, %s, %s + make_interval(days => %s), 'awaiting') RETURNING pickup_id, due_at""",
+                (a["auction_id"], a["leader_id"], a["current_high_cents"], deposit, a["end_at"], PICKUP_DAYS))
+    pickup = cur.fetchone()
+    cur.execute("UPDATE users SET win_count = win_count + 1 WHERE user_id = %s", (a["leader_id"],))
+    cur.execute("UPDATE items SET item_status = 'awaiting_pickup' WHERE item_id = %s", (a["item_id"],))
+    return pickup
+
+
+def end_auction_now(auction_id, owner_id):
+    """Owner only: end a live auction right now. The leading bidder wins exactly as if time had run out
+    (pickup in the queue, due in 3 days); with no bids the item goes back to relist.
+    Returns {"winner": name, "amount": cents, "pickup_id", "due_at"} or {"winner": None}."""
+    conn = get_conn()
+    with conn.transaction(), conn.cursor() as cur:
+        require_user_role(cur, owner_id, "owner")
+        # Same lock a bid takes: a bid either lands before the end or is refused after it.
+        cur.execute("""SELECT a.auction_id, a.item_id, a.status, a.start_at, a.current_high_cents, a.leader_id, a.bid_count,
+                              u.no_show_count, u.full_name
+                       FROM auctions a LEFT JOIN users u ON u.user_id = a.leader_id
+                       WHERE a.auction_id = %s FOR UPDATE OF a""", (auction_id,))
+        a = cur.fetchone()
+        if a is None:
+            raise BidError("This auction does not exist.")
+        if a["status"] != "open":
+            raise BidError("Only a live auction can be ended early.")
+        # end now (both end columns, so the end_at >= original_end_at > start_at check still holds)
+        cur.execute("""UPDATE auctions SET original_end_at = GREATEST(now(), start_at + interval '1 second'),
+                                           end_at = GREATEST(now(), start_at + interval '1 second')
+                       WHERE auction_id = %s RETURNING end_at""", (auction_id,))
+        a["end_at"] = cur.fetchone()["end_at"]
+        pickup = settle_closed(cur, a)
+    if pickup is None:
+        return {"winner": None}
+    return {"winner": a["full_name"], "amount": a["current_high_cents"], "pickup_id": pickup["pickup_id"],
+            "due_at": pickup["due_at"]}
 
 
 def schedule_auction(item_id, actor_id, opening_cents, duration_min, start_at=None):

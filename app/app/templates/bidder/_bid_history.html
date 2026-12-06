@@ -1,0 +1,8 @@
+{# Bid history rows; also returned by /auction/<id>/status so the page can refresh it in place. #}
+<tr><th>Bidder</th><th class="num">Amount</th><th class="num">Time</th></tr>
+{% for b in history %}
+<tr><td>{% if staff_view %}{{ b.full_name }} <span class="handle">@{{ b.username }}</span>
+        {% elif b.mine %}You{% else %}Bidder {{ b.bidder_no }}{% endif %}</td>
+    <td class="num">{{ b.amount_cents|money }}</td>
+    <td class="num">{{ b.placed_at|local('%b %d %I:%M:%S %p') }}</td></tr>
+{% else %}<tr><td colspan="3">No bids yet.</td></tr>{% endfor %}
