@@ -250,3 +250,5 @@ Actual rows (full build, seed 42): bids 1,111,955 · watchlist ~272K · wallet_l
 |---|---|---|
 | Collect 150–200 real store items, or generate everything? | Team | 11/24 |
 | Who takes which column of the split? | Team | 11/23 |
+
+## 10. Some changes are made on 4th December 
