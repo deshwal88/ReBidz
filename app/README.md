@@ -36,8 +36,8 @@ app/
   routes/staff.py      /staff/items (new/relist/scheduled/sold)  /staff/items/<id>/schedule  /staff/listings/new
                        /staff/pickups  /staff/auctions/<id>/cancel   (staff + owner)
   routes/owner.py      /owner/   dashboard queries
-  templates/           Jinja pages; Material-style dark theme (navy, blue #213F84, beige #F1EAD2) in static/css/style.css
-  static/              css/style.css, img/thrift-pattern.svg (background watermark), placeholder.svg, items/ (showcase photos go here)
+  templates/           Jinja pages; Material-style dark theme (grey #3A3D42 band fading to black #0E0F11) in static/css/style.css
+  static/              css/style.css, placeholder.svg, items/ (showcase photos go here)
 main.py                Vercel Flask entry point
 run.py                 local entry point
 ```
