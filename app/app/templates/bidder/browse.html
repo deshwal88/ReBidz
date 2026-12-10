@@ -1,9 +1,27 @@
 {% extends "base.html" %}
 {% block content %}
-<p class="label">{{ config.STORE_NAME }} / Live auctions</p>
-<h1>Find something worth keeping.</h1>
-<p class="sub">Showing {{ auctions|length }} of {{ "{:,}".format(total) }} live auctions · local pickup in New Brunswick, NJ</p>
+{% if page == 1 and not q and not cat %}
+<section class="hero">
+  <div>
+    <div class="eyebrow">{{ config.STORE_NAME }} · New Brunswick</div>
+    <h1>A little old. A little loved.<br>Ready for something new.</h1>
+    <p>Thoughtful finds, one-of-a-kind pieces and everyday treasures, auctioned weekly and waiting for their next home.</p>
+    <a class="btn" href="#live">Browse live auctions →</a>
+    <div class="pickup">◎ Local pickup · New Brunswick, NJ</div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="n">{{ "{:,}".format(total) }}</div><div class="label">Live auctions</div></div>
+    <div class="stat"><div class="n">3 days</div><div class="label">To pick up your win</div></div>
+    <div class="stat"><div class="n">20%</div><div class="label">Held only while you lead</div></div>
+    <div class="stat"><div class="n">$0</div><div class="label">Shipping, ever</div></div>
+  </div>
+</section>
+{% endif %}
 
+<div class="section-head" id="live">
+  <div><div class="eyebrow">Live auctions</div><h2>Looking for a new home.</h2></div>
+  <span class="label">Showing {{ auctions|length }} of {{ "{:,}".format(total) }}</span>
+</div>
 <form class="filters" method="get">
   <label class="field"><span class="label">Search title or brand</span><input name="q" value="{{ q }}" placeholder="Try “Levi's” or “Pyrex”"></label>
   <label class="field"><span class="label">Category</span>
@@ -16,15 +34,16 @@
 <div class="grid">
   {% for a in auctions %}
   <a class="card" href="{{ url_for('bidder.auction', auction_id=a.auction_id) }}">
+    <span class="badge-live">LIVE</span>
     <img src="{{ photo(a) }}" alt="{{ a.title }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='placeholder.svg') }}'">
     <div class="body">
-      <div class="label">{{ a.brand or a.category }} · {{ a.item_condition.replace('_', ' ') }}</div>
       <div class="title">{{ a.title }}</div>
-      <div class="label">{{ a.bid_count }} bids · {{ a.watchers }} watching{% if a.extension_count %} · extended{% endif %}</div>
+      <div class="sub" style="margin:0;font-size:13px">{{ a.category }}{% if a.brand %} · {{ a.brand }}{% endif %} · {{ a.item_condition.replace('_', ' ') }}</div>
       <div class="row">
-        <div><div class="label">{{ 'Current' if a.current_high_cents else 'Opening' }}</div>
-             <div class="price">{{ (a.current_high_cents or a.opening_cents)|money }}</div></div>
-        <div class="timer {{ 'soon' if a.end_at|ending_soon }}"><span data-end="{{ a.end_at.isoformat() }}">{{ a.end_at|timeleft }}</span> left</div>
+        <div><div class="price">{{ (a.current_high_cents or a.opening_cents)|money }}</div>
+             <div class="sub" style="margin:0;font-size:12px">{{ 'Current bid' if a.current_high_cents else 'Opening price' }} · {{ a.bid_count }} bids{% if a.extension_count %} · extended{% endif %}</div></div>
+        <div style="text-align:right"><div class="timer clock {{ 'soon' if a.end_at|ending_soon }}"><span data-end="{{ a.end_at.isoformat() }}">{{ a.end_at|timeleft }}</span></div>
+             <div class="sub" style="margin:0;font-size:12px">Time left</div></div>
       </div>
     </div>
   </a>
@@ -39,5 +58,16 @@
   <span>Page {{ page }} of {{ pages }}</span>
   {% if page < pages %}<a href="{{ url_for('bidder.browse', q=q, category=cat, page=page+1) }}">Next →</a>{% endif %}
 </div>
+{% endif %}
+
+{% if page == 1 and not q and not cat %}
+<section class="steps">
+  <div><svg viewBox="0 0 48 48"><circle cx="20" cy="20" r="13"/><path d="M30 30 L42 42"/></svg>
+       <div><h3>01. Discover</h3><p>Browse one-of-a-kind finds; new auctions go up every week.</p></div></div>
+  <div><svg viewBox="0 0 48 48"><path d="M14 22 L26 10 M20 28 L32 16 M17 25 L29 13"/><path d="M23 19 L38 34"/><path d="M8 42 H28"/></svg>
+       <div><h3>02. Make it yours</h3><p>Bid from your wallet; only 20% is held while you're leading.</p></div></div>
+  <div><svg viewBox="0 0 48 48"><path d="M8 16 L24 8 L40 16 V34 L24 42 L8 34 Z"/><path d="M8 16 L24 24 L40 16 M24 24 V42"/></svg>
+       <div><h3>03. Pick it up</h3><p>Show your pickup code in store within 3 days. No shipping.</p></div></div>
+</section>
 {% endif %}
 {% endblock %}

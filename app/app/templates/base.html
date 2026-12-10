@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <title>{% block title %}{{ config.STORE_NAME }}{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body data-server-now="{{ server_now() }}">
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="{{ url_for('bidder.browse') }}">{{ config.STORE_NAME }}</a>
+    <a class="brand" href="{{ url_for('bidder.browse') }}">ReBidz</a>
     <nav>
       {% set staffish = current_user.is_authenticated and current_user.role in ('staff', 'owner') %}
       <a href="{{ url_for('bidder.browse') }}" class="{{ 'on' if request.endpoint == 'bidder.browse' }}">{{ 'Live auctions' if staffish else 'Browse' }}</a>
@@ -45,6 +45,14 @@
   {% endfor %}
   {% block content %}{% endblock %}
 </main>
+<footer class="site">
+  <div class="wrap">
+    <span class="logo">ReBidz</span>
+    <a href="{{ url_for('bidder.browse') }}">Live auctions</a>
+    {% if not current_user.is_authenticated %}<a href="{{ url_for('auth.signup') }}">Create an account</a>{% endif %}
+    <span class="fine">{{ config.STORE_NAME }} · Local pickup, New Brunswick, NJ</span>
+  </div>
+</footer>
 <script>
 /* Live countdowns. Each timer has data-end (ISO time). The page is told the server's time when it loads,
    so the countdown follows the server clock even if this computer's clock is off. */
